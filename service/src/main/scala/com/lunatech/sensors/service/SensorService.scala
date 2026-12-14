@@ -54,8 +54,11 @@ final class SensorService(repositories: Repositories, settings: ServiceSettings,
       case Left(message) => Future.successful(Left(ServiceError.ValidationFailed(message)))
       case Right(valid)  =>
         campaigns.find(campaignId).flatMap {
-          case Some(existing) if valid.sameAs(existing) => Future.successful(Right(existing))
-          case Some(_)                                  =>
+          case Some(existing) if valid.sameAs(existing) =>
+            // A retry writes the campaign again. If a write to one store failed before, the
+            // retry completes it. The write is idempotent.
+            campaigns.insert(existing).map(_ => Right(existing))
+          case Some(_) =>
             Future.successful(
               Left(ServiceError.Conflict(s"campaign $campaignId exists with a different body"))
             )
