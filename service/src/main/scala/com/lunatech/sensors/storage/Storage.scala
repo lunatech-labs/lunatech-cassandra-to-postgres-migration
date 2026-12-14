@@ -7,10 +7,11 @@ import scala.concurrent.ExecutionContext
 /** Chooses the repositories of the service from the storage mode. */
 object Storage:
 
-  def repositories(mode: StorageMode, cassandra: Repositories, postgres: Repositories)(using
+  /** The service connects to Cassandra only if the mode uses it. */
+  def repositories(mode: StorageMode, cassandra: => Repositories, postgres: Repositories)(using
       ExecutionContext
   ): Repositories =
-    val cassandraStore = Store("Cassandra", cassandra)
+    lazy val cassandraStore = Store("Cassandra", cassandra)
     val postgresStore = Store("Postgres", postgres)
     val writeTo = mode.writeMode match
       case WriteMode.Cassandra => Seq(cassandraStore)

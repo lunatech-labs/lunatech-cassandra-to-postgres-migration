@@ -65,10 +65,13 @@ object SensorsApp:
       postgres.getInt("partition-maintenance.days-ahead")
     )
 
-    val session = CassandraSessionRegistry(system).sessionFor(CassandraSessionSettings())
     val repositories = Storage.repositories(
       mode,
-      cassandra = CassandraRepositories(session, retention, clock),
+      cassandra = CassandraRepositories(
+        CassandraSessionRegistry(system).sessionFor(CassandraSessionSettings()),
+        retention,
+        clock
+      ),
       postgres = PostgresRepositories(dataSource, retention, blockingJdbc)
     )
     val service = SensorService(repositories, ServiceSettings(retention), clock)
