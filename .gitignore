@@ -1,2 +1,8 @@
-/.DS_Store
+.DS_Store
 /IMPLEMENTATION_PLAN.md
+target/
+.bsp/
+.metals/
+.bloop/
+.idea/
+.vscode/
