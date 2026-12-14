@@ -19,6 +19,7 @@ class StorageModeSpec extends AnyWordSpec with Matchers with EitherValues:
         ReadFrom.Cassandra
       )
       mode("dual", "cassandra").value shouldBe StorageMode(WriteMode.Dual, ReadFrom.Cassandra)
+      mode("dual", "postgres").value shouldBe StorageMode(WriteMode.Dual, ReadFrom.Postgres)
     }
     "refuse a mode that is not in the migration order" in {
       mode("postgres", "cassandra").left.value should include("Invalid storage mode")
