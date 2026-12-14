@@ -13,7 +13,7 @@ final case class ErrorResponse(error: String, message: String)
 final case class ReadingsBatch(readings: Seq[ReadingInput])
 final case class ReadingsPage(readings: Seq[Reading])
 final case class CampaignList(campaigns: Seq[CampaignSummary])
-final case class Health(status: String)
+final case class Health(status: String, writeMode: String, readFrom: String)
 
 object JsonFormats extends SprayJsonSupport with DefaultJsonProtocol:
 
@@ -84,4 +84,4 @@ object JsonFormats extends SprayJsonSupport with DefaultJsonProtocol:
   given readingsPageFormat: RootJsonFormat[ReadingsPage] = jsonFormat1(ReadingsPage.apply)
   given campaignListFormat: RootJsonFormat[CampaignList] = jsonFormat1(CampaignList.apply)
   given errorResponseFormat: RootJsonFormat[ErrorResponse] = jsonFormat2(ErrorResponse.apply)
-  given healthFormat: RootJsonFormat[Health] = jsonFormat1(Health.apply)
+  given healthFormat: RootJsonFormat[Health] = jsonFormat3(Health.apply)

@@ -3,8 +3,12 @@ package com.lunatech.sensors
 import com.lunatech.sensors.api.Routes
 import com.lunatech.sensors.service.{SensorService, ServiceSettings}
 import com.lunatech.sensors.storage.cassandra.CassandraRepositories
-import com.lunatech.sensors.storage.StorageMode
-import com.lunatech.sensors.storage.postgres.{PartitionMaintenance, PostgresDatabase}
+import com.lunatech.sensors.storage.postgres.{
+  PartitionMaintenance,
+  PostgresDatabase,
+  PostgresRepositories
+}
+import com.lunatech.sensors.storage.{Storage, StorageMode}
 import com.typesafe.config.Config
 import org.apache.pekko.Done
 import org.apache.pekko.actor.typed.{ActorSystem, DispatcherSelector}
@@ -62,9 +66,13 @@ object SensorsApp:
     )
 
     val session = CassandraSessionRegistry(system).sessionFor(CassandraSessionSettings())
-    val repositories = CassandraRepositories(session, retention, clock)
+    val repositories = Storage.repositories(
+      mode,
+      cassandra = CassandraRepositories(session, retention, clock),
+      postgres = PostgresRepositories(dataSource, retention, blockingJdbc)
+    )
     val service = SensorService(repositories, ServiceSettings(retention), clock)
-    val routes = Routes(service)
+    val routes = Routes(service, mode)
     log.info(s"Storage mode: $mode")
 
     val started =

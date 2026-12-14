@@ -3,6 +3,7 @@ package com.lunatech.sensors.api
 import com.lunatech.sensors.api.JsonFormats.given
 import com.lunatech.sensors.domain.{CampaignInput, DeviceInput, ReadingsQuery, Validation}
 import com.lunatech.sensors.service.{SensorService, ServiceError}
+import com.lunatech.sensors.storage.StorageMode
 import org.apache.pekko.http.scaladsl.model.*
 import org.apache.pekko.http.scaladsl.server.*
 import org.apache.pekko.http.scaladsl.server.Directives.*
@@ -16,7 +17,7 @@ import java.time.temporal.ChronoUnit
 import scala.concurrent.Future
 import scala.util.control.NonFatal
 
-final class Routes(service: SensorService):
+final class Routes(service: SensorService, storageMode: StorageMode):
 
   private val log = LoggerFactory.getLogger(getClass)
 
@@ -92,7 +93,12 @@ final class Routes(service: SensorService):
       }
     }
 
-  private def health(): JsValue = Health("ok").toJson
+  private def health(): JsValue =
+    Health(
+      "ok",
+      storageMode.writeMode.toString.toLowerCase,
+      storageMode.readFrom.toString.toLowerCase
+    ).toJson
 
   private def readingsQuery(inner: ReadingsQuery => Route): Route =
     parameters("from".as[Instant].optional, "to".as[Instant].optional, "limit".as[Int].optional) {
