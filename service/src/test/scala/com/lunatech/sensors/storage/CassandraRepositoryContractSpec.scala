@@ -1,0 +1,5 @@
+package com.lunatech.sensors.storage
+
+import com.lunatech.sensors.testkit.CassandraRepositoryFixture
+
+class CassandraRepositoryContractSpec extends RepositoryContractSpec(CassandraRepositoryFixture)
