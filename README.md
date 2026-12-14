@@ -46,6 +46,11 @@ You need JDK 21, sbt, and Docker.
    sbt service/run
    ```
 
+   The service starts in the storage mode `(postgres, postgres)`.
+   To use a different mode, set `STORAGE_WRITE_MODE` and `STORAGE_READ_FROM`.
+   The valid modes, in migration order, are
+   `(cassandra, cassandra)`, `(dual, cassandra)`, `(dual, postgres)`, and `(postgres, postgres)`.
+
    At start-up, the service applies the Postgres migrations in
    `service/src/main/resources/db/migration` with Flyway.
    In production, a separate deploy step migrates the schema before the service starts.

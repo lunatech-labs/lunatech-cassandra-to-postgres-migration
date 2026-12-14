@@ -8,7 +8,7 @@ import com.lunatech.sensors.storage.postgres.{
   PostgresDatabase,
   PostgresRepositories
 }
-import com.lunatech.sensors.storage.{Storage, StorageMode}
+import com.lunatech.sensors.storage.{Storage, StorageMode, WriteMode}
 import com.typesafe.config.Config
 import org.apache.pekko.Done
 import org.apache.pekko.actor.typed.{ActorSystem, DispatcherSelector}
@@ -77,6 +77,10 @@ object SensorsApp:
     val service = SensorService(repositories, ServiceSettings(retention), clock)
     val routes = Routes(service, mode)
     log.info(s"Storage mode: $mode")
+    if mode.writeMode == WriteMode.Postgres then
+      log.warn(
+        "Cassandra no longer receives writes. From now on, a rollback to Cassandra loses data."
+      )
 
     val started =
       for

@@ -21,7 +21,8 @@ object StorageMode:
   val Valid: Seq[StorageMode] = Seq(
     StorageMode(WriteMode.Cassandra, ReadFrom.Cassandra),
     StorageMode(WriteMode.Dual, ReadFrom.Cassandra),
-    StorageMode(WriteMode.Dual, ReadFrom.Postgres)
+    StorageMode(WriteMode.Dual, ReadFrom.Postgres),
+    StorageMode(WriteMode.Postgres, ReadFrom.Postgres)
   )
 
   def fromConfig(config: Config): Either[String, StorageMode] =
