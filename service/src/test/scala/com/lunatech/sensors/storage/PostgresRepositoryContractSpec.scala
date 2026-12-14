@@ -1,0 +1,5 @@
+package com.lunatech.sensors.storage
+
+import com.lunatech.sensors.testkit.PostgresRepositoryFixture
+
+class PostgresRepositoryContractSpec extends RepositoryContractSpec(PostgresRepositoryFixture)

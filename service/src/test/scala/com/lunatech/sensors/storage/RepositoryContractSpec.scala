@@ -100,6 +100,13 @@ abstract class RepositoryContractSpec(fixture: RepositoryFixture)
         campaigns.insert(c).futureValue
         campaigns.find(c.campaignId).futureValue shouldBe Some(c)
       }
+      "ignores a second insert of the same campaign" in {
+        val c = campaign(Set(storedDevice().deviceId), now(), now().plusSeconds(60))
+        campaigns.insert(c).futureValue
+        campaigns.insert(c).futureValue
+        campaigns.find(c.campaignId).futureValue shouldBe Some(c)
+        campaigns.findByDevice(c.deviceIds.head).futureValue should have size 1
+      }
       "gives None for an unknown campaign" in {
         campaigns.find(UUID.randomUUID()).futureValue shouldBe None
       }
