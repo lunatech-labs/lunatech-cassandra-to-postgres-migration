@@ -76,6 +76,34 @@ export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 ```
 
+## Verify the data in the two stores (draft)
+
+Before you switch the reads to Postgres, compare the two stores.
+Do these queries when dual-write has run for longer than the readings retention.
+
+The commands use a window of 30 minutes that ends 1 minute ago.
+No new reading arrives in this window, so the two counts must be equal.
+`DEVICE` is the first device of the load generator.
+
+```sh
+DEVICE=20edbf80-2015-3cff-850c-24465473e182
+TO=$(docker compose exec -T postgres psql -U sensors -Atc \
+  "SELECT to_char(date_trunc('minute', now() AT TIME ZONE 'UTC') - interval '1 minute', 'YYYY-MM-DD HH24:MI:SS+0000')")
+FROM=$(docker compose exec -T postgres psql -U sensors -Atc \
+  "SELECT to_char(date_trunc('minute', now() AT TIME ZONE 'UTC') - interval '31 minutes', 'YYYY-MM-DD HH24:MI:SS+0000')")
+```
+
+| Check | Cassandra (`docker compose exec cassandra cqlsh -e "..."`) | Postgres (`docker compose exec postgres psql -U sensors -c "..."`) |
+|---|---|---|
+| Devices | `SELECT count(*) FROM sensors.devices` | `SELECT count(*) FROM devices` |
+| Campaigns | `SELECT count(*) FROM sensors.campaigns` | `SELECT count(*) FROM campaigns` |
+| Readings of one device | `SELECT count(*) FROM sensors.readings_by_device WHERE device_id = $DEVICE AND recorded_at >= '$FROM' AND recorded_at < '$TO'` | `SELECT count(*) FROM readings WHERE device_id = '$DEVICE' AND recorded_at >= '$FROM' AND recorded_at < '$TO'` |
+| Sample rows | `SELECT recorded_at, metric, value, unit FROM sensors.readings_by_device WHERE device_id = $DEVICE AND recorded_at >= '$FROM' AND recorded_at < '$TO' LIMIT 5` | `SELECT recorded_at, metric, value, unit FROM readings WHERE device_id = '$DEVICE' AND recorded_at >= '$FROM' AND recorded_at < '$TO' ORDER BY recorded_at DESC, metric LIMIT 5` |
+
+`count(*)` without a partition key reads the full Cassandra table.
+This is acceptable for a local test.
+In production, use a bulk tool such as DSBulk to count the rows of a large table.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
