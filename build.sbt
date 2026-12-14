@@ -6,6 +6,7 @@ val PekkoVersion = "2.0.0"
 val PekkoHttpVersion = "2.0.1"
 val PekkoConnectorsVersion = "2.0.0"
 val LogbackVersion = "1.6.8"
+val FlywayVersion = "13.14.0"
 val ScalaTestVersion = "3.2.20"
 val TestcontainersVersion = "2.0.5"
 
@@ -23,12 +24,17 @@ lazy val service = (project in file("service"))
       "org.apache.pekko" %% "pekko-http" % PekkoHttpVersion,
       "org.apache.pekko" %% "pekko-http-spray-json" % PekkoHttpVersion,
       "org.apache.pekko" %% "pekko-connectors-cassandra" % PekkoConnectorsVersion,
+      "org.postgresql" % "postgresql" % "42.7.15",
+      "com.zaxxer" % "HikariCP" % "7.1.0",
+      "org.flywaydb" % "flyway-core" % FlywayVersion,
+      "org.flywaydb" % "flyway-database-postgresql" % FlywayVersion,
       "ch.qos.logback" % "logback-classic" % LogbackVersion,
       "org.scalatest" %% "scalatest" % ScalaTestVersion % Test,
       "org.apache.pekko" %% "pekko-http-testkit" % PekkoHttpVersion % Test,
       "org.apache.pekko" %% "pekko-stream-testkit" % PekkoVersion % Test,
       "org.apache.pekko" %% "pekko-actor-testkit-typed" % PekkoVersion % Test,
-      "org.testcontainers" % "testcontainers-cassandra" % TestcontainersVersion % Test
+      "org.testcontainers" % "testcontainers-cassandra" % TestcontainersVersion % Test,
+      "org.testcontainers" % "testcontainers-postgresql" % TestcontainersVersion % Test
     ),
     // The tests apply the same CQL files as the cassandra-init container.
     Test / unmanagedResourceDirectories += (LocalRootProject / baseDirectory).value / "cassandra",
