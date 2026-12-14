@@ -21,7 +21,15 @@ class PartitionMaintenanceSpec extends AnyWordSpec with Matchers with BeforeAndA
       .getConfig("postgres")
   )
 
-  override def beforeAll(): Unit = PostgresDatabase.migrate(dataSource)
+  // Each reading needs a device (see V3__readings_device_fk.sql).
+  private val deviceId = "00000000-0000-4000-8000-000000000001"
+
+  override def beforeAll(): Unit =
+    PostgresDatabase.migrate(dataSource)
+    execute(
+      s"""INSERT INTO devices (device_id, name, model, created_at, updated_at)
+         |VALUES ('$deviceId', 'Sensor', 'TH-200', now(), now())""".stripMargin
+    )
   override def afterAll(): Unit = dataSource.close()
 
   private def today = LocalDate.now(ZoneOffset.UTC)
@@ -74,9 +82,9 @@ class PartitionMaintenanceSpec extends AnyWordSpec with Matchers with BeforeAndA
         val tomorrow = today.plusDays(1).toString
         statement.execute(
           s"""INSERT INTO readings (device_id, recorded_at, metric, value, unit) VALUES
-             |  (gen_random_uuid(), '${day}T00:00:00Z', 'first', 1, 'u'),
-             |  (gen_random_uuid(), '${day}T23:59:59.999999Z', 'last', 1, 'u'),
-             |  (gen_random_uuid(), '${tomorrow}T00:00:00Z', 'next', 1, 'u')""".stripMargin
+             |  ('$deviceId', '${day}T00:00:00Z', 'first', 1, 'u'),
+             |  ('$deviceId', '${day}T23:59:59.999999Z', 'last', 1, 'u'),
+             |  ('$deviceId', '${tomorrow}T00:00:00Z', 'next', 1, 'u')""".stripMargin
         )
       }
       strings(
@@ -94,8 +102,8 @@ class PartitionMaintenanceSpec extends AnyWordSpec with Matchers with BeforeAndA
           |FOR VALUES FROM ('2020-01-01 00:00:00Z') TO ('2020-01-02 00:00:00Z')""".stripMargin
       )
       execute(
-        """INSERT INTO readings (device_id, recorded_at, metric, value, unit)
-          |VALUES (gen_random_uuid(), '2020-01-01T12:00:00Z', 'old', 1, 'u')""".stripMargin
+        s"""INSERT INTO readings (device_id, recorded_at, metric, value, unit)
+           |VALUES ('$deviceId', '2020-01-01T12:00:00Z', 'old', 1, 'u')""".stripMargin
       )
 
       maintain("1 day", 7)
