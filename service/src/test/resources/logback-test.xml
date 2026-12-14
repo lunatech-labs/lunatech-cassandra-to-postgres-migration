@@ -11,6 +11,9 @@
   <logger name="com.github.dockerjava" level="WARN"/>
   <!-- The tests cause storage failures on purpose. -->
   <logger name="com.lunatech.sensors.api.Routes" level="OFF"/>
+  <logger name="com.lunatech.sensors.storage.migration" level="OFF"/>
+  <logger name="com.lunatech.sensors.SensorsApp$" level="OFF"/>
+  <logger name="com.zaxxer.hikari" level="OFF"/>
   <logger name="org.apache.pekko.stream.connectors.cassandra.scaladsl.CassandraSession" level="OFF"/>
 
   <root level="WARN">

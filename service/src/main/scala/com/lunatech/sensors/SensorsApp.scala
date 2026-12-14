@@ -3,6 +3,7 @@ package com.lunatech.sensors
 import com.lunatech.sensors.api.Routes
 import com.lunatech.sensors.service.{SensorService, ServiceSettings}
 import com.lunatech.sensors.storage.cassandra.CassandraRepositories
+import com.lunatech.sensors.storage.StorageMode
 import com.lunatech.sensors.storage.postgres.{PartitionMaintenance, PostgresDatabase}
 import com.typesafe.config.Config
 import org.apache.pekko.Done
@@ -35,6 +36,13 @@ object SensorsApp:
 
   /** Starts the service with a resolved config. Tests use this to start it in-process. */
   def start(config: Config): Future[RunningApp] =
+    StorageMode.fromConfig(config.getConfig("storage")) match
+      case Left(message) =>
+        log.error(message)
+        Future.failed(IllegalArgumentException(message))
+      case Right(mode) => start(config, mode)
+
+  private def start(config: Config, mode: StorageMode): Future[RunningApp] =
     given system: ActorSystem[Nothing] = ActorSystem(Behaviors.empty, "sensors", config)
     given ExecutionContext = system.executionContext
     val app = config.getConfig("app")
@@ -57,6 +65,7 @@ object SensorsApp:
     val repositories = CassandraRepositories(session, retention, clock)
     val service = SensorService(repositories, ServiceSettings(retention), clock)
     val routes = Routes(service)
+    log.info(s"Storage mode: $mode")
 
     val started =
       for
