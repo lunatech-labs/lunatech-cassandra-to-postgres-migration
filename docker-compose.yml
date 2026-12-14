@@ -31,5 +31,22 @@ services:
       - for f in /schema/*.cql; do echo "Applying $$f"; cqlsh cassandra -f "$$f" || exit 1; done
     restart: "no"
 
+  postgres:
+    image: postgres:19.0
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: sensors
+      POSTGRES_USER: sensors
+      POSTGRES_PASSWORD: sensors
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "sensors", "-d", "sensors"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - postgres-data:/var/lib/postgresql
+
 volumes:
   cassandra-data:
+  postgres-data:

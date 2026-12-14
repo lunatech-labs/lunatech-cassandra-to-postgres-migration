@@ -25,6 +25,7 @@ object CassandraAppFixture extends AppFixture:
         app.http.port = 0
         datastax-java-driver.basic.contact-points = ["$contactPoint"]
       """))
+      .withFallback(PostgresTestContainer.config)
       .withFallback(ConfigFactory.load())
       .resolve()
     Await.result(SensorsApp.start(config), 60.seconds)
