@@ -14,7 +14,20 @@ The HTTP API is the same at each tag, and one acceptance suite makes sure of thi
 
 ## Why migrate
 
-<!-- TODO(author): reasons for the migration -->
+The production team had four reasons to leave Cassandra:
+
+- **The data was relational.** Most of it was metadata about campaigns, orders, and signals, with relations between them.
+  Cassandra stored it as one table for each query.
+- **The Cassandra cluster was shared with other teams.** Problems that came from the shared cluster had affected the team.
+- **The JDK upgrade.** The team wanted to move its services from JDK 17 to JDK 21.
+  It expected Cassandra support for JDK 21 to come late.
+- **The write rate was low.** One PostgreSQL node, scaled vertically, was enough, and it costs less to operate than a cluster.
+  A read replica can add high availability later.
+
+The team also expected faster builds with in-memory database tests, and a chance to remove tables that no service used.
+The first expectation was wrong: see [What the team learned](#what-the-team-learned).
+
+The cost was coordination with two other teams: the infrastructure team, which gives the databases, and the analytics team, which reads the data.
 
 ## The approach at a glance
 
