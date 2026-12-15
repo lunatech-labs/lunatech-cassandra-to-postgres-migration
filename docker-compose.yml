@@ -1,36 +1,4 @@
 services:
-  cassandra:
-    image: cassandra:5.0.9
-    ports:
-      - "9042:9042"
-    environment:
-      CASSANDRA_DC: datacenter1
-      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
-      MAX_HEAP_SIZE: 1G
-      HEAP_NEWSIZE: 256M
-    healthcheck:
-      test: ["CMD", "cqlsh", "-e", "DESCRIBE KEYSPACES"]
-      interval: 10s
-      timeout: 10s
-      retries: 30
-      start_period: 30s
-    volumes:
-      - cassandra-data:/var/lib/cassandra
-
-  # Applies the versioned CQL files in order, then stops. All statements are idempotent.
-  cassandra-init:
-    image: cassandra:5.0.9
-    depends_on:
-      cassandra:
-        condition: service_healthy
-    volumes:
-      - ./cassandra/schema:/schema:ro
-    entrypoint:
-      - sh
-      - -c
-      - for f in /schema/*.cql; do echo "Applying $$f"; cqlsh cassandra -f "$$f" || exit 1; done
-    restart: "no"
-
   postgres:
     image: postgres:19.0
     ports:
@@ -48,5 +16,4 @@ services:
       - postgres-data:/var/lib/postgresql
 
 volumes:
-  cassandra-data:
   postgres-data:
