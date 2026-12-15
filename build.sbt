@@ -41,6 +41,8 @@ lazy val service = (project in file("service"))
     Test / unmanagedResourceDirectories += (LocalRootProject / baseDirectory).value / "cassandra",
     Test / fork := true,
     Test / parallelExecution := false,
+    // `sbt service/run` starts the service. The cutover jobs have their own main classes.
+    Compile / run / mainClass := Some("com.lunatech.sensors.Main"),
     run / fork := true,
     run / connectInput := true
   )
