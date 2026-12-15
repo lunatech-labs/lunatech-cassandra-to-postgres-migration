@@ -3,6 +3,7 @@ package com.lunatech.sensors.api
 import com.lunatech.sensors.api.JsonFormats.given
 import com.lunatech.sensors.domain.{CampaignInput, DeviceInput, ReadingsQuery, Validation}
 import com.lunatech.sensors.service.{SensorService, ServiceError}
+import com.lunatech.sensors.storage.StorageUnavailableException
 import org.apache.pekko.http.scaladsl.model.*
 import org.apache.pekko.http.scaladsl.server.*
 import org.apache.pekko.http.scaladsl.server.Directives.*
@@ -16,7 +17,7 @@ import java.time.temporal.ChronoUnit
 import scala.concurrent.Future
 import scala.util.control.NonFatal
 
-final class Routes(service: SensorService):
+final class Routes(service: SensorService, readOnly: Boolean):
 
   private val log = LoggerFactory.getLogger(getClass)
 
@@ -28,15 +29,22 @@ final class Routes(service: SensorService):
   /** The storage is the only source of failed futures, so a failure gives 503. The client then
     * retries. This is safe because all writes are idempotent.
     */
-  private val exceptionHandler = ExceptionHandler { case NonFatal(e) =>
-    extractRequest { request =>
-      log.error(s"Storage failure on ${request.method.value} ${request.uri.path}", e)
-      errorResponse(
-        StatusCodes.ServiceUnavailable,
-        "storage_unavailable",
-        "the storage is not available"
-      )
-    }
+  private val exceptionHandler = ExceptionHandler {
+    case e: StorageUnavailableException =>
+      // An expected refusal, for example in read-only mode: there is no fault to investigate.
+      extractRequest { request =>
+        log.debug(s"${request.method.value} ${request.uri.path}: ${e.getMessage}")
+        errorResponse(StatusCodes.ServiceUnavailable, "storage_unavailable", e.getMessage)
+      }
+    case NonFatal(e) =>
+      extractRequest { request =>
+        log.error(s"Storage failure on ${request.method.value} ${request.uri.path}", e)
+        errorResponse(
+          StatusCodes.ServiceUnavailable,
+          "storage_unavailable",
+          "the storage is not available"
+        )
+      }
   }
 
   private val rejectionHandler = RejectionHandler
@@ -110,7 +118,7 @@ final class Routes(service: SensorService):
       }
     }
 
-  private def health(): JsValue = Health("ok").toJson
+  private def health(): JsValue = Health("ok", readOnly).toJson
 
   private def readingsQuery(inner: ReadingsQuery => Route): Route =
     parameters("from".as[Instant].optional, "to".as[Instant].optional) { (from, to) =>

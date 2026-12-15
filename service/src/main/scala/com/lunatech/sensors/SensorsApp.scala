@@ -2,6 +2,7 @@ package com.lunatech.sensors
 
 import com.lunatech.sensors.api.Routes
 import com.lunatech.sensors.service.{SensorService, ServiceSettings}
+import com.lunatech.sensors.storage.ReadOnlyRepositories
 import com.lunatech.sensors.storage.cassandra.CassandraRepositories
 import com.lunatech.sensors.storage.postgres.{PartitionMaintenance, PostgresDatabase}
 import com.typesafe.config.Config
@@ -53,10 +54,13 @@ object SensorsApp:
       postgres.getInt("partition-maintenance.days-ahead")
     )
 
+    val readOnly = config.getBoolean("storage.read-only")
     val session = CassandraSessionRegistry(system).sessionFor(CassandraSessionSettings())
-    val repositories = CassandraRepositories(session, retention, clock)
+    val store = CassandraRepositories(session, retention, clock)
+    val repositories = if readOnly then ReadOnlyRepositories(store) else store
     val service = SensorService(repositories, ServiceSettings(retention), clock)
-    val routes = Routes(service)
+    val routes = Routes(service, readOnly)
+    if readOnly then log.warn("Read-only mode: each write gives 503 until the next restart")
 
     val started =
       for
