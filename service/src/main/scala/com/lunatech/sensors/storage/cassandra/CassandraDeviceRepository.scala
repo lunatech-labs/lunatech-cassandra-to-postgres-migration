@@ -42,7 +42,7 @@ final class CassandraDeviceRepository(session: CassandraSession)(using Execution
 
 object CassandraDeviceRepository:
 
-  private def toDevice(row: Row): Device =
+  private[sensors] def toDevice(row: Row): Device =
     Device(
       deviceId = row.getUuid("device_id"),
       name = row.getString("name"),
