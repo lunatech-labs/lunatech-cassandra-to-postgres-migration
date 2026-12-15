@@ -25,6 +25,7 @@ lazy val service = (project in file("service"))
       "org.apache.pekko" %% "pekko-http-spray-json" % PekkoHttpVersion,
       "org.apache.pekko" %% "pekko-connectors-cassandra" % PekkoConnectorsVersion,
       "org.postgresql" % "postgresql" % "42.7.15",
+      "org.scalikejdbc" %% "scalikejdbc" % "4.3.5",
       "com.zaxxer" % "HikariCP" % "7.1.0",
       "org.flywaydb" % "flyway-core" % FlywayVersion,
       "org.flywaydb" % "flyway-database-postgresql" % FlywayVersion,
