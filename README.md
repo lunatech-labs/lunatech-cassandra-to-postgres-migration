@@ -5,6 +5,8 @@
 This repository is a reference migration from Cassandra to PostgreSQL.
 The service is a small IoT service that stores devices, measurement campaigns, and sensor readings.
 The migration is based on a real production migration. The code is anonymized.
+The production team stopped the writes, copied the data once, and then moved to Postgres. This repository does the same.
+[The production migration](#the-production-migration) tells what the team did and compares it with each step.
 
 Each step of the migration is a small set of commits with a tag.
 You can read the diff of each step on GitHub, and you can run each tag on your machine.
@@ -365,6 +367,85 @@ To look at the data yourself during the freeze, use `docker compose exec cassand
 `count(*)` without a partition key reads the full Cassandra table.
 This is acceptable on your machine.
 In production, use a bulk tool such as DSBulk to count the rows of a large table.
+
+## The production migration
+
+This repository is an example. The production system was different, but its cutover followed the same steps.
+This section tells what the team did, and compares it with each step of this repository.
+
+### The production system
+
+- Streaming services in Scala read messages from Kafka.
+  Writer jobs stored metadata about campaigns, orders, and signals in Cassandra.
+- A preprocessor service read this metadata and wrote derived metadata.
+- An HTTP API gave the metadata to other teams.
+- Only metadata tables moved: nine Cassandra tables.
+  Two of them became one Postgres table. A map column became a new table of its own.
+
+### The cutover, one environment at a time
+
+The team did this procedure on each environment, from integration to production:
+
+1. Stop the Cassandra writer jobs. The new messages wait in Kafka.
+2. Start the preprocessor with write access to Postgres.
+3. Count the rows of each table in Cassandra. These counts are the reference.
+4. Copy the data with a one-off job: a notebook on the existing Spark analytics cluster reads Cassandra and writes to Postgres.
+   Cassandra does not change during the copy, because no job writes to it.
+5. Count the rows in Postgres and compare them with the reference.
+6. Start the Postgres writer jobs with a new consumer group that starts from the earliest offset.
+   The jobs replay the topics. The writes are idempotent, so the replay is safe.
+7. When the consumer lag is 0 and the counts agree, deploy the API with the Postgres stores.
+
+The copy did not include derived data. The preprocessor computed it again.
+After all the environments, the team removed the Cassandra writer jobs and the Cassandra code.
+
+### Each step compared with production
+
+| Step | This repository | Production |
+|---|---|---|
+| 01 Seam | A `persistence` module with the repository traits, and one module for each store | A shared persistence library became the single source of truth for the schemas and the stores. Each store had a Cassandra and a Postgres implementation. The services moved behind it. |
+| 02 Schema | Flyway at start-up | Flyway migrations in the persistence library, applied by a deployment of its own on each environment |
+| 03 Repositories | ScalikeJDBC, in `persistence-postgres` | Slick stores in the persistence library |
+| 04 Write freeze | The service refuses each write with 503, and the clients keep their writes | The Cassandra writer jobs stopped, and the new messages waited in Kafka |
+| 05 Copy and verify | `CopyMain` copies the data once, and `VerifyMain` compares the row counts | A notebook on the Spark cluster copied the data once, and the team compared the row counts |
+| 06 Cutover | A restart with `store=postgres`. The clients send the writes that they kept. | The Postgres writer jobs replayed the topics from the earliest offset. Then the API deployed with the Postgres stores, one environment at a time. |
+| 07 Contract | Cassandra code removed, a foreign key added | Cassandra code and tests removed from four repositories, in about five weeks |
+
+Where does this repository differ?
+A REST service has no log that it can replay.
+In this repository, the clients keep their writes during the freeze and send them again after the cutover.
+A Kafka topic is safer: it keeps the messages on disk, and a new consumer group can replay all of them.
+If your writers read a log such as Kafka, use the production approach:
+
+- The writers stop, and the log keeps the new messages.
+- The copy reads a store that does not change.
+- The consumer lag and the row counts tell you when the two stores agree.
+
+### What the team learned
+
+1. **Test against a real PostgreSQL.**
+   The tests first used H2. H2 changes unquoted names to upper case, and PostgreSQL changes them to lower case.
+   Slick quotes each name, so the queries did not find the tables. H2 also did not support the PostgreSQL syntax for triggers.
+   The team changed all the names to lower case and moved the tests to an embedded PostgreSQL.
+   For this reason, this repository uses Testcontainers from step 02.
+2. **Plan the joins when you split data.**
+   In Cassandra, a map column kept the values of a signal in the signal row.
+   In Postgres, these values got a table of their own. The store layer had no joins,
+   so the API did one more query for each signal (N+1 queries).
+3. **Make sure that each new table has a writer.**
+   The new table that came from the map column had a schema and a store, but no job wrote to it.
+   The team found this late, during the data migration.
+4. **Check the configuration of each environment.**
+   On one environment, the schema deployment had no database URL.
+   It restarted in a loop for about two weeks before the team saw it.
+5. **Ask for the infrastructure early.**
+   Another team gave the databases: first on dev, then on all environments about two and a half months later.
+   The dev environment was removed during the migration, which blocked work until the integration database was ready.
+6. **Migrate the riskiest consumer early.**
+   The API was the last service to move, and it became the critical path.
+   It also needed a new endpoint, because the Postgres primary key of an order needed one more column.
+7. **Do not copy what you can compute again.**
+   The preprocessor computed the derived data again, so the copy had fewer tables to move.
 
 ## What is simplified compared with production
 
