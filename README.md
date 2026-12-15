@@ -1,24 +1,103 @@
 # Sensors service: Cassandra to PostgreSQL migration
 
-This repository shows the migration of a small service from Cassandra to PostgreSQL.
+## What this is
+
+This repository is a reference migration from Cassandra to PostgreSQL.
+The service is a small IoT service that stores devices, measurement campaigns, and sensor readings.
+The migration is based on a real production migration. The code is anonymized.
+
 Each step of the migration is a small set of commits with a tag.
+You can read the diff of each step on GitHub, and you can run each tag on your machine.
+The HTTP API is the same at each tag, and one acceptance suite makes sure of this.
 
-> This is the initial state: the service uses only Cassandra.
-> The migration guide arrives with the final state (tag `final`).
+## Why migrate
 
-## What the service does
+<!-- TODO(author): reasons for the migration -->
 
-The service stores data from IoT sensors:
+## The approach at a glance
 
-- **Devices**: a sensor with a name, a location, and tags.
-- **Campaigns**: a measurement campaign. It has a time window and a set of devices.
-  You cannot change a campaign after you create it.
-- **Readings**: one value of one metric (for example `temperature`) from one device at one time.
+The migration uses the expand and contract pattern, with one cutover in the middle.
+First, Postgres gets its schema and its code, but no traffic.
+Then a write freeze stops the changes, a job copies the data once, and the service restarts on Postgres.
+Last, the Cassandra code goes.
+
+The reads continue during each step.
+The writes stop only during the cutover: the service refuses them with 503, and the clients send them again after the cutover.
+
+```mermaid
+flowchart LR
+    S0["Cassandra only"] --> S1["Seam"]
+    S1 --> S2["Expand: schema"]
+    S2 --> S3["Expand: repositories"]
+    S3 --> S4["Write freeze"]
+    S4 --> S5["Copy and verify"]
+    S5 --> S6["Cutover"]
+    S6 --> S7["Contract"]
+```
+
+| Step | Tag | Diff | What changes | Rollback |
+|---|---|---|---|---|
+| 00 | `step-00-initial` | [initial state](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/690a16e...step-00-initial) | The service on Cassandra: one table for each query, fan-out writes, a TTL on each row | Not applicable |
+| 01 | `step-01-storage-seam` | [00 → 01](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-00-initial...step-01-storage-seam) | Repository traits. The CQL code and the campaign fan-out move into Cassandra repositories. | Yes: a code change only |
+| 02 | `step-02-postgres-schema` | [01 → 02](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-01-storage-seam...step-02-postgres-schema) | Postgres and its schema. Flyway and the partition maintenance run at start-up. No traffic. | Yes: Postgres is not used |
+| 03 | `step-03-postgres-repositories` | [02 → 03](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-02-postgres-schema...step-03-postgres-repositories) | Postgres repositories. The contract suite passes on the two stores. No traffic. | Yes: Postgres is not used |
+| 04 | `step-04-write-freeze` | [03 → 04](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-03-postgres-repositories...step-04-write-freeze) | A read-only mode: the service refuses each write with 503. The load generator keeps its batches. | Yes: `read-only=false` |
+| 05 | `step-05-copy` | [04 → 05](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-04-write-freeze...step-05-copy) | A job copies the data to Postgres, once. A second job compares the row counts. | Yes: Postgres is not used |
+| 06 | `step-06-cutover` | [05 → 06](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-05-copy...step-06-cutover) | A setting selects the store. Postgres becomes the default. | Before the first write to Postgres: `store=cassandra` |
+| 07 | `step-07-remove-cassandra` | [06 → 07](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-06-cutover...step-07-remove-cassandra) | The Cassandra code and the cutover code go. A foreign key tightens the schema. | No |
+
+The full change, from the first state to the last state:
+[`initial...final`](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/initial...final).
+
+## Run it
+
+You need JDK 21, sbt, and Docker.
+These commands are for the final state, which uses only Postgres.
+
+1. Start Postgres:
+
+   ```sh
+   docker compose up -d
+   ```
+
+2. Start the service on port 8080.
+   At start-up, the service applies the Flyway migrations in `service/src/main/resources/db/migration`.
+
+   ```sh
+   sbt service/run
+   ```
+
+3. In a different terminal, start the load generator:
+
+   ```sh
+   sbt "load-generator/run --devices 50 --campaigns 5 --rate 50"
+   ```
+
+   The load generator creates the devices and the campaigns, then sends readings.
+   `--rate` is the number of readings per second, in requests of 10 readings.
+   If the service gives 5xx or does not answer, the generator keeps the batch and sends it again later.
+   It continues to make new readings at the same rate, and keeps them until the service accepts them.
+   Every 10 seconds, it logs the number of readings that it sent and the number of batches that wait.
+
+4. Run the format check and the tests. The tests start Postgres with Testcontainers.
+
+   ```sh
+   sbt "scalafmtCheckAll; test"
+   ```
+
+If you use Colima, set these variables before you start sbt, so that Testcontainers can find Docker:
+
+```sh
+export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
+export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
+```
+
+### The HTTP API
 
 | Method and path | Result |
 |---|---|
 | `PUT /devices/{deviceId}` | Creates or replaces a device |
-| `PUT /campaigns/{campaignId}` | Creates a campaign. A retry with the same body gives 200. |
+| `PUT /campaigns/{campaignId}` | Creates a campaign. A retry with the same body gives 200. A different body gives 409. |
 | `POST /devices/{deviceId}/readings` | Adds a batch of 1 to 500 readings |
 | `GET /devices/{deviceId}/readings?from&to` | Gives the readings of the device |
 | `GET /campaigns/{campaignId}/readings?from&to` | Gives the readings of the campaign |
@@ -27,51 +106,212 @@ The service stores data from IoT sensors:
 The service keeps readings for 90 days by default.
 To change this value, set `READINGS_RETENTION`, for example `READINGS_RETENTION="15 minutes"`.
 
-## Run it
+## Walk through the cutover on your machine
 
-You need JDK 21, sbt, and Docker.
+The tag `step-06-cutover` is the last state that has the two stores.
+Use it to run the full cutover.
+The load generator runs during all the procedure. Its counters show that no data is lost.
 
-1. Start Cassandra and Postgres. The `cassandra-init` container applies the schema in `cassandra/schema`.
+1. Get the tag and start the databases:
 
    ```sh
+   git checkout step-06-cutover
    docker compose up -d
    ```
 
-2. Start the service on port 8080:
+2. In terminal 1, start the service on Cassandra:
 
    ```sh
-   sbt service/run
+   STORAGE_STORE=cassandra sbt service/run
    ```
 
-   At start-up, the service applies the Postgres migrations in
-   `service/src/main/resources/db/migration` with Flyway.
-   In production, a separate deploy step migrates the schema before the service starts.
-
-3. In a different terminal, start the load generator:
+3. In terminal 2, start the load generator. Let it run until the end.
 
    ```sh
    sbt "load-generator/run --devices 50 --campaigns 5 --rate 50"
    ```
 
-The load generator creates the devices and the campaigns, then sends readings.
-`--rate` is the number of readings per second.
-The generator sends 10 readings in each request.
-If the service gives 5xx or does not answer, the generator sends the same batch again.
-Every 10 seconds, it logs the number of readings that it sent.
+4. In terminal 1, stop the service (Ctrl+C). Start it again in read-only mode:
 
-## Run the tests
+   ```sh
+   STORAGE_STORE=cassandra STORAGE_READ_ONLY=true sbt service/run
+   ```
 
-```sh
-sbt "scalafmtCheckAll; test"
-```
+   The write freeze starts. `GET /health` shows `"readOnly":true`.
+   The reads continue, and each write gives 503.
+   In terminal 2, the number of pending batches grows: the generator keeps the new readings.
 
-The tests start Cassandra and Postgres with Testcontainers, so Docker must run.
-If you use Colima, set these variables before you start sbt:
+5. In terminal 3, copy the data to Postgres:
 
-```sh
-export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
-export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
-```
+   ```sh
+   sbt "service/runMain com.lunatech.sensors.cutover.CopyMain"
+   ```
+
+   The job logs the number of rows that it read, inserted, and skipped for each table.
+   If it fails, run it again: it inserts only the rows that are missing.
+
+6. In terminal 3, compare the two stores:
+
+   ```sh
+   sbt "service/runMain com.lunatech.sensors.cutover.VerifyMain"
+   ```
+
+   The job logs the row counts of each table in the two stores.
+   It exits with code 1 if a count is different. In this case, do not continue: find the cause first.
+
+7. In terminal 1, stop the service. Start it again on Postgres:
+
+   ```sh
+   STORAGE_STORE=postgres sbt service/run
+   ```
+
+   The write freeze ends. The service logs a warning: after the first write to Postgres, a rollback to Cassandra loses data.
+   In terminal 2, the pending batches go to the service, and their number goes back to 0.
+
+8. In terminal 2, read the last counters of the load generator. `failed requests` must be 0.
+   The readings of a device have no gap during the freeze:
+   the generator made them during the freeze and sent them after the cutover.
+
+## Data model mapping
+
+| Cassandra | PostgreSQL | Why |
+|---|---|---|
+| `frozen<geo_location>` UDT | 2 nullable columns with a CHECK | The shape is fixed, so typed columns can be queried |
+| `tags set<text>` | `text[]` | A small set that the service always reads as a whole |
+| `campaigns.device_ids` and `campaigns_by_device` | `campaign_devices` join table | A relation, not a copy. The query table goes. |
+| `readings_by_device` and `readings_by_campaign` | One `readings` table, and a join through `campaign_devices` | One copy of the data. The queries use the primary key index. |
+| TTL on each row | Daily partitions, old ones dropped, and a filter on each read | A bulk delete without tombstones |
+| Logged batch | Transaction | Atomic by default |
+| Upsert on each write | `INSERT … ON CONFLICT … DO UPDATE` | The same last-write-wins behaviour |
+| `timestamp` (milliseconds) | `timestamptz` (microseconds) | The API truncates to milliseconds |
+
+The service has no `map` column. A `map<text, text>` with open-ended keys would become a `jsonb` column.
+
+## Design decisions
+
+### The seam comes first
+
+Step 01 changes no behaviour. It puts repository traits between the business rules and the storage.
+After this step, the business code does not change again until the end of the migration.
+Each later step adds or removes an implementation of the traits.
+A contract suite tests the traits, so that the two stores behave the same before any traffic goes to Postgres.
+
+### The campaign fan-out moves into the Cassandra repository
+
+Cassandra cannot join tables.
+In the initial state, the service copies each reading to `readings_by_campaign` for each campaign that contains it.
+This fan-out is a storage concern, not a business rule.
+Step 01 moves it into `CassandraReadingRepository`.
+Postgres gets the campaign readings with a join, so its repository has no fan-out.
+
+### A write freeze, not dual-write
+
+Dual-write keeps the two stores in sync during the migration, but it has a cost.
+The service needs code that writes to two stores, handles a failure in one of them, and stops later.
+A backfill must then copy the old data while the new writes continue, so that the newest version wins.
+
+A write freeze is simpler:
+
+- There is no dual-write code to write, test, and remove.
+- The copy reads a store that does not change, so one plain copy is enough.
+- The row counts of the two stores must be equal, so the verification is exact.
+
+The cost is a short period without writes.
+This is acceptable when the clients can wait and send their writes again.
+In production, Kafka kept the messages. In this repository, the clients keep them.
+
+### The service stays up in read-only mode
+
+During the freeze, the service does not stop. It serves the reads from Cassandra and refuses each write with 503 `storage_unavailable`.
+A client sees the same error as when a store is down, so it already knows what to do: retry later.
+The writes are idempotent, so a retry is safe.
+
+### The copy skips what Postgres can compute
+
+The copy reads the tables that own the data: `devices`, `campaigns`, and `readings_by_device`.
+It does not copy the query tables `campaigns_by_device` and `readings_by_campaign`.
+Postgres gets the same results with a join through `campaign_devices`.
+
+The copy uses `ON CONFLICT DO NOTHING`, so that a second run after a failure inserts only the rows that are missing.
+Cassandra does not return expired rows, so the copy keeps the retention of the readings.
+
+### The verification compares row counts
+
+`VerifyMain` counts the devices, the campaigns, the campaign memberships, and the readings in the two stores.
+Cassandra does not change during the freeze, so the counts must be equal.
+Readings continue to expire while the counts run.
+So the readings count leaves out the last minute of the retention, where a reading can expire between the two counts.
+
+### The rollback ends with the first write to Postgres
+
+Until the service writes to Postgres, Cassandra has all the data.
+A rollback is then a restart with `STORAGE_STORE=cassandra`.
+After the first write, Postgres has data that Cassandra does not have.
+
+### A TTL on each row compared with partition drops
+
+Cassandra applies the retention with a TTL on each row.
+The TTL follows the age of the reading: `retention − (now − recordedAt)`.
+So a reading expires at the same time, whatever its write time.
+
+Postgres has daily partitions in UTC.
+The function `maintain_readings_partitions` creates the partitions 7 days ahead and drops a partition when all of its readings are older than the retention.
+A dropped partition removes the data at once, without tombstones and without vacuum.
+Because the drops remove whole days, each Postgres query also filters on `recorded_at >= now() - retention`.
+With this filter, the results are the same as with the TTL of Cassandra.
+
+### Timestamps have millisecond precision
+
+A Cassandra `timestamp` stores milliseconds.
+A Postgres `timestamptz` stores microseconds.
+The API truncates each `Instant` to milliseconds, so that the two stores give the same values.
+
+### The foreign key waits for the contract phase
+
+The expand schema has no foreign key from `readings` to `devices`.
+Without it, the copy inserts the readings in bulk, without a check for each row.
+
+In step 07, Cassandra is gone, and each device is in Postgres.
+`V3__readings_device_fk.sql` adds the foreign key as `NOT VALID`, which takes only a short lock.
+Then `VALIDATE CONSTRAINT` checks the existing rows without a block on the writes.
+PostgreSQL 18 and later support `NOT VALID` foreign keys on partitioned tables.
+
+## Verification queries
+
+`VerifyMain` does the comparison for you.
+To look at the data yourself during the freeze, use `docker compose exec cassandra cqlsh -e "<query>"` for Cassandra, and `docker compose exec postgres psql -U sensors -c "<query>"` for Postgres.
+`DEVICE` is the first device of the load generator: `20edbf80-2015-3cff-850c-24465473e182`.
+
+| Check | Cassandra | Postgres |
+|---|---|---|
+| Devices | `SELECT count(*) FROM sensors.devices` | `SELECT count(*) FROM devices` |
+| Campaigns | `SELECT count(*) FROM sensors.campaigns` | `SELECT count(*) FROM campaigns` |
+| Readings of one device | `SELECT count(*) FROM sensors.readings_by_device WHERE device_id = $DEVICE` | `SELECT count(*) FROM readings WHERE device_id = '$DEVICE' AND recorded_at >= now() - interval '<retention>'` |
+| Sample rows | `SELECT recorded_at, metric, value, unit FROM sensors.readings_by_device WHERE device_id = $DEVICE LIMIT 5` | `SELECT recorded_at, metric, value, unit FROM readings WHERE device_id = '$DEVICE' ORDER BY recorded_at DESC, metric LIMIT 5` |
+
+`count(*)` without a partition key reads the full Cassandra table.
+This is acceptable on your machine.
+In production, use a bulk tool such as DSBulk to count the rows of a large table.
+
+## What is simplified compared with production
+
+- **A small API.** The service has only the endpoints and the fields that a migration decision needs.
+  Each other line of code would make the step diffs harder to read.
+- **One instance.** Each change of mode is a restart, which stops the traffic for some seconds.
+  The retries of the load generator hide this.
+  In production, a rolling deploy changes the mode, one instance at a time.
+  The copy must wait until each instance runs in read-only mode.
+- **The clients keep the writes in memory.** If the load generator stops during the freeze, its pending batches are lost.
+  A Kafka topic keeps them on disk.
+- **Flyway at start-up.** The service migrates the schema when it starts.
+  In production, a separate deploy step migrates the schema before the new version starts.
+- **No metrics.** The logs are the only signal. A production migration also compares error rates and latencies.
+- **No paging tokens.** A readings query gives at most 1,000 rows.
+- **No time bucketing.** The Cassandra partitions of readings grow without limit until the TTL removes the rows.
+  Production tables often add a time bucket to the partition key. This example leaves it out, so that the Cassandra model stays simple.
+- **No authentication.**
+- **UUID order.** For ids of the same UUID version, Cassandra and Postgres sort in the same order.
+  Cassandra sorts by version first, so ids of mixed versions can come in a different order.
 
 ## License
 
