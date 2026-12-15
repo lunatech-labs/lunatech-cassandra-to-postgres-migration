@@ -14,8 +14,9 @@ object Validation:
   def campaign(input: CampaignInput): Either[String, CampaignInput] =
     Either.cond(input.endsAt.isAfter(input.startsAt), input, "endsAt must be after startsAt")
 
-  /** A new campaign must not start in the past. Then each of its readings arrives after the
-    * campaign exists, and the Cassandra fan-out copies it to the campaign.
+  /** A new campaign must not start in the past. The rule came from the Cassandra fan-out, which
+    * copied a reading to a campaign only if the campaign existed. The API keeps the rule, so that
+    * its behaviour does not change.
     */
   def campaignStart(input: CampaignInput, now: Instant): Either[String, CampaignInput] =
     Either.cond(
@@ -24,9 +25,7 @@ object Validation:
       "startsAt must not be more than 1 minute in the past"
     )
 
-  /** A reading must be inside the retention: Cassandra computes its TTL from it, and Postgres has
-    * partitions only for this window.
-    */
+  /** A reading must be inside the retention: Postgres has partitions only for this window. */
   def readings(
       inputs: Seq[ReadingInput],
       now: Instant,
