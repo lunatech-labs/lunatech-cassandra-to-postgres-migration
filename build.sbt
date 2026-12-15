@@ -6,6 +6,8 @@ val PekkoVersion = "2.0.0"
 val PekkoHttpVersion = "2.0.1"
 val PekkoConnectorsVersion = "2.0.0"
 val LogbackVersion = "1.6.8"
+val ScalaTestVersion = "3.2.20"
+val TestcontainersVersion = "2.0.5"
 
 lazy val root = (project in file("."))
   .aggregate(service)
@@ -21,8 +23,17 @@ lazy val service = (project in file("service"))
       "org.apache.pekko" %% "pekko-http" % PekkoHttpVersion,
       "org.apache.pekko" %% "pekko-http-spray-json" % PekkoHttpVersion,
       "org.apache.pekko" %% "pekko-connectors-cassandra" % PekkoConnectorsVersion,
-      "ch.qos.logback" % "logback-classic" % LogbackVersion
+      "ch.qos.logback" % "logback-classic" % LogbackVersion,
+      "org.scalatest" %% "scalatest" % ScalaTestVersion % Test,
+      "org.apache.pekko" %% "pekko-http-testkit" % PekkoHttpVersion % Test,
+      "org.apache.pekko" %% "pekko-stream-testkit" % PekkoVersion % Test,
+      "org.apache.pekko" %% "pekko-actor-testkit-typed" % PekkoVersion % Test,
+      "org.testcontainers" % "testcontainers-cassandra" % TestcontainersVersion % Test
     ),
+    // The tests apply the same CQL files as the cassandra-init container.
+    Test / unmanagedResourceDirectories += (LocalRootProject / baseDirectory).value / "cassandra",
+    Test / fork := true,
+    Test / parallelExecution := false,
     run / fork := true,
     run / connectInput := true
   )
