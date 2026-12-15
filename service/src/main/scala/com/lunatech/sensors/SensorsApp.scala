@@ -2,8 +2,6 @@ package com.lunatech.sensors
 
 import com.lunatech.sensors.api.Routes
 import com.lunatech.sensors.service.{SensorService, ServiceSettings}
-import com.lunatech.sensors.storage.{ReadOnlyRepositories, StorageSettings, Store}
-import com.lunatech.sensors.storage.cassandra.CassandraRepositories
 import com.lunatech.sensors.storage.postgres.{
   PartitionMaintenance,
   PostgresDatabase,
@@ -14,8 +12,6 @@ import org.apache.pekko.Done
 import org.apache.pekko.actor.typed.{ActorSystem, DispatcherSelector}
 import org.apache.pekko.actor.typed.scaladsl.Behaviors
 import org.apache.pekko.http.scaladsl.Http
-import org.apache.pekko.stream.connectors.cassandra.CassandraSessionSettings
-import org.apache.pekko.stream.connectors.cassandra.scaladsl.CassandraSessionRegistry
 import org.slf4j.LoggerFactory
 
 import java.time.Clock
@@ -40,13 +36,6 @@ object SensorsApp:
 
   /** Starts the service with a resolved config. Tests use this to start it in-process. */
   def start(config: Config): Future[RunningApp] =
-    StorageSettings.fromConfig(config.getConfig("storage")) match
-      case Left(message) =>
-        log.error(message)
-        Future.failed(IllegalArgumentException(message))
-      case Right(storage) => start(config, storage)
-
-  private def start(config: Config, storage: StorageSettings): Future[RunningApp] =
     given system: ActorSystem[Nothing] = ActorSystem(Behaviors.empty, "sensors", config)
     given ExecutionContext = system.executionContext
     val app = config.getConfig("app")
@@ -65,21 +54,9 @@ object SensorsApp:
       postgres.getInt("partition-maintenance.days-ahead")
     )
 
-    // The service connects to Cassandra only if Cassandra is the store.
-    val store = storage.store match
-      case Store.Cassandra =>
-        val session = CassandraSessionRegistry(system).sessionFor(CassandraSessionSettings())
-        CassandraRepositories(session, retention, clock)
-      case Store.Postgres => PostgresRepositories(dataSource, retention, blockingJdbc)
-    val repositories = if storage.readOnly then ReadOnlyRepositories(store) else store
+    val repositories = PostgresRepositories(dataSource, retention, blockingJdbc)
     val service = SensorService(repositories, ServiceSettings(retention), clock)
-    val routes = Routes(service, storage)
-    log.info(s"Store: ${storage.store}")
-    if storage.store == Store.Postgres && !storage.readOnly then
-      log.warn(
-        "The service writes to Postgres. After the first write, a rollback to Cassandra loses data."
-      )
-    if storage.readOnly then log.warn("Read-only mode: each write gives 503 until the next restart")
+    val routes = Routes(service)
 
     val started =
       for
