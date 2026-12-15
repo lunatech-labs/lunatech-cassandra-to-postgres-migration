@@ -112,7 +112,7 @@ object CassandraReadingRepository:
 
   private val WriteParallelism = 16
 
-  private def toReading(row: Row): Reading =
+  private[sensors] def toReading(row: Row): Reading =
     Reading(
       deviceId = row.getUuid("device_id"),
       metric = row.getString("metric"),

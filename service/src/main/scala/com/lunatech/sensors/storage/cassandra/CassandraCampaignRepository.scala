@@ -70,7 +70,7 @@ final class CassandraCampaignRepository(session: CassandraSession)(using Executi
 
 object CassandraCampaignRepository:
 
-  private def toCampaign(row: Row): Campaign =
+  private[sensors] def toCampaign(row: Row): Campaign =
     Campaign(
       campaignId = row.getUuid("campaign_id"),
       name = row.getString("name"),

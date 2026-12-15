@@ -57,7 +57,7 @@ object CassandraDeviceRepository:
       .setDouble("longitude", location.longitude)
     location.altitudeM.fold(value.setToNull("altitude_m"))(value.setDouble("altitude_m", _))
 
-  private def toDevice(row: Row): Device =
+  private[sensors] def toDevice(row: Row): Device =
     Device(
       deviceId = row.getUuid("device_id"),
       name = row.getString("name"),
