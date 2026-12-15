@@ -10,7 +10,7 @@ val ScalaTestVersion = "3.2.20"
 val TestcontainersVersion = "2.0.5"
 
 lazy val root = (project in file("."))
-  .aggregate(service)
+  .aggregate(service, loadGenerator)
   .settings(publish / skip := true)
 
 lazy val service = (project in file("service"))
@@ -36,4 +36,18 @@ lazy val service = (project in file("service"))
     Test / parallelExecution := false,
     run / fork := true,
     run / connectInput := true
+  )
+
+lazy val loadGenerator = Project("load-generator", file("load-generator"))
+  .settings(
+    name := "sensors-load-generator",
+    libraryDependencies ++= Seq(
+      "org.apache.pekko" %% "pekko-actor-typed" % PekkoVersion,
+      "org.apache.pekko" %% "pekko-stream" % PekkoVersion,
+      "org.apache.pekko" %% "pekko-slf4j" % PekkoVersion,
+      "org.apache.pekko" %% "pekko-http" % PekkoHttpVersion,
+      "org.apache.pekko" %% "pekko-http-spray-json" % PekkoHttpVersion,
+      "ch.qos.logback" % "logback-classic" % LogbackVersion
+    ),
+    run / fork := true
   )
