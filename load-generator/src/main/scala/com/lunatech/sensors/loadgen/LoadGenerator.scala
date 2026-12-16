@@ -5,6 +5,7 @@ import org.apache.pekko.actor.typed.scaladsl.Behaviors
 import org.apache.pekko.http.scaladsl.Http
 import org.apache.pekko.http.scaladsl.model.*
 import org.apache.pekko.pattern.after
+import org.apache.pekko.stream.OverflowStrategy
 import org.apache.pekko.stream.scaladsl.{Sink, Source}
 import org.slf4j.LoggerFactory
 import spray.json.*
@@ -46,6 +47,8 @@ object LoadGenerator:
 
   private val ReadingsPerRequest = 10
   private val RequestParallelism = 8
+  // At 5 requests per second, 10,000 batches are more than 30 minutes of readings.
+  private val MaxPendingBatches = 10000
   private val InitialBackoff = 200.millis
   private val MaxBackoff = 30.seconds
   private val ReportInterval = 10.seconds
@@ -58,6 +61,7 @@ object LoadGenerator:
   )
 
   private val sent = AtomicLong()
+  private val pending = AtomicLong()
   private val retried = AtomicLong()
   private val failed = AtomicLong()
 
@@ -155,9 +159,19 @@ object LoadGenerator:
         }
         (deviceIds(device), JsObject("readings" -> JsArray(readings.toVector)))
       }
+      // While the service refuses writes, the generator continues to make readings at the same
+      // rate. It keeps them, like a Kafka topic keeps messages while its consumers stop.
+      .map { batch =>
+        pending.incrementAndGet()
+        batch
+      }
+      .buffer(MaxPendingBatches, OverflowStrategy.backpressure)
       .mapAsyncUnordered(RequestParallelism) { (deviceId, body) =>
         sendWithRetry(HttpMethods.POST, s"${options.baseUrl}/devices/$deviceId/readings", body)
-          .map(ok => if ok then sent.addAndGet(ReadingsPerRequest) else 0L)
+          .map { ok =>
+            pending.decrementAndGet()
+            if ok then sent.addAndGet(ReadingsPerRequest) else 0L
+          }
       }
       .runWith(Sink.ignore)
       .map(_ => ())
@@ -201,5 +215,6 @@ object LoadGenerator:
 
   private def report(): Unit =
     log.info(
-      s"readings sent: ${sent.get}, retried requests: ${retried.get}, failed requests: ${failed.get}"
+      s"readings sent: ${sent.get}, pending batches: ${pending.get}, " +
+        s"retried requests: ${retried.get}, failed requests: ${failed.get}"
     )
