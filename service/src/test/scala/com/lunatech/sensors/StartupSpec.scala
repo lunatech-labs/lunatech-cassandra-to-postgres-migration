@@ -1,0 +1,19 @@
+package com.lunatech.sensors
+
+import com.typesafe.config.ConfigFactory
+import org.scalatest.concurrent.ScalaFutures
+import org.scalatest.matchers.should.Matchers
+import org.scalatest.wordspec.AnyWordSpec
+
+class StartupSpec extends AnyWordSpec with Matchers with ScalaFutures:
+
+  "The service" should {
+    "refuse to start with an unknown store" in {
+      val config = ConfigFactory
+        .parseString("storage.store = mysql")
+        .withFallback(ConfigFactory.load())
+      val failure = SensorsApp.start(config).failed.futureValue
+      failure shouldBe an[IllegalArgumentException]
+      failure.getMessage should include("Invalid store")
+    }
+  }
