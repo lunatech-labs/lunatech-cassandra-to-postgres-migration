@@ -43,6 +43,10 @@ You need JDK 21, sbt, and Docker.
    sbt service/run
    ```
 
+   The service uses Postgres by default.
+   To use Cassandra, set `STORAGE_STORE=cassandra`.
+   To refuse each write during the cutover, set `STORAGE_READ_ONLY=true`.
+
    At start-up, the service applies the Postgres migrations in
    `persistence-postgres/src/main/resources/db/migration` with Flyway.
    In production, a separate deploy step migrates the schema before the service starts.
