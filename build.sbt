@@ -66,7 +66,8 @@ lazy val persistencePostgres = Project("persistence-postgres", file("persistence
 lazy val service = (project in file("service"))
   .dependsOn(
     persistence,
-    persistenceCassandra % "compile->compile;test->test"
+    persistenceCassandra % "compile->compile;test->test",
+    persistencePostgres % "compile->compile;test->test"
   )
   .settings(
     name := "sensors-service",
