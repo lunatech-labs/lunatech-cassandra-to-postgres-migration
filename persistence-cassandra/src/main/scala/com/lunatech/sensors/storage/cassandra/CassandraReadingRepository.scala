@@ -115,7 +115,7 @@ object CassandraReadingRepository:
       row.getInstant("ends_at")
     )
 
-  private def toReading(row: Row): Reading =
+  private[sensors] def toReading(row: Row): Reading =
     Reading(
       deviceId = row.getUuid("device_id"),
       metric = row.getString("metric"),
