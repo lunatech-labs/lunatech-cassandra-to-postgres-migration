@@ -75,6 +75,10 @@ object SensorsApp:
     val service = SensorService(repositories, ServiceSettings(retention), clock)
     val routes = Routes(service, storage)
     log.info(s"Store: ${storage.store}")
+    if storage.store == Store.Postgres && !storage.readOnly then
+      log.warn(
+        "The service writes to Postgres. After the first write, a rollback to Cassandra loses data."
+      )
     if storage.readOnly then log.warn("Read-only mode: each write gives 503 until the next restart")
 
     val started =
