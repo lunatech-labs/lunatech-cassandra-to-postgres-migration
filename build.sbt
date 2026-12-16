@@ -9,13 +9,14 @@ val PekkoVersion = "2.0.0"
 val PekkoHttpVersion = "2.0.1"
 val PekkoConnectorsVersion = "2.0.0"
 val LogbackVersion = "1.6.8"
+val FlywayVersion = "13.14.0"
 val ScalaTestVersion = "3.2.20"
 val TestcontainersVersion = "2.0.5"
 
 val forkedTests = Seq(Test / fork := true, Test / parallelExecution := false)
 
 lazy val root = (project in file("."))
-  .aggregate(persistence, persistenceCassandra, service, loadGenerator)
+  .aggregate(persistence, persistenceCassandra, persistencePostgres, service, loadGenerator)
   .settings(publish / skip := true)
 
 /** The persistence abstraction: the domain types and the repository traits. */
@@ -39,6 +40,22 @@ lazy val persistenceCassandra = Project("persistence-cassandra", file("persisten
       "org.apache.pekko" %% "pekko-stream" % PekkoVersion,
       "org.apache.pekko" %% "pekko-connectors-cassandra" % PekkoConnectorsVersion,
       "org.testcontainers" % "testcontainers-cassandra" % TestcontainersVersion % Test
+    ),
+    forkedTests
+  )
+
+/** The Postgres implementation of the persistence abstraction, and the Flyway migrations. */
+lazy val persistencePostgres = Project("persistence-postgres", file("persistence-postgres"))
+  .dependsOn(persistence % "compile->compile;test->test")
+  .settings(
+    name := "sensors-persistence-postgres",
+    libraryDependencies ++= Seq(
+      "org.apache.pekko" %% "pekko-actor-typed" % PekkoVersion,
+      "org.postgresql" % "postgresql" % "42.7.15",
+      "com.zaxxer" % "HikariCP" % "7.1.0",
+      "org.flywaydb" % "flyway-core" % FlywayVersion,
+      "org.flywaydb" % "flyway-database-postgresql" % FlywayVersion,
+      "org.testcontainers" % "testcontainers-postgresql" % TestcontainersVersion % Test
     ),
     forkedTests
   )
