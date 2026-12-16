@@ -2,6 +2,9 @@ ThisBuild / scalaVersion := "3.9.0"
 ThisBuild / organization := "com.lunatech"
 ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-unchecked", "-Wunused:all")
 
+// Each module starts its own test containers, so the modules run their tests one at a time.
+Global / concurrentRestrictions += Tags.limit(Tags.Test, 1)
+
 val PekkoVersion = "2.0.0"
 val PekkoHttpVersion = "2.0.1"
 val PekkoConnectorsVersion = "2.0.0"
@@ -9,11 +12,45 @@ val LogbackVersion = "1.6.8"
 val ScalaTestVersion = "3.2.20"
 val TestcontainersVersion = "2.0.5"
 
+val forkedTests = Seq(Test / fork := true, Test / parallelExecution := false)
+
 lazy val root = (project in file("."))
-  .aggregate(service, loadGenerator)
+  .aggregate(persistence, persistenceCassandra, service, loadGenerator)
   .settings(publish / skip := true)
 
+/** The persistence abstraction: the domain types and the repository traits. */
+lazy val persistence = (project in file("persistence"))
+  .settings(
+    name := "sensors-persistence",
+    libraryDependencies ++= Seq(
+      "org.apache.pekko" %% "pekko-actor" % PekkoVersion,
+      "org.scalatest" %% "scalatest" % ScalaTestVersion % Test,
+      "ch.qos.logback" % "logback-classic" % LogbackVersion % Test
+    )
+  )
+
+/** The Cassandra implementation of the persistence abstraction, and the CQL schema. */
+lazy val persistenceCassandra = Project("persistence-cassandra", file("persistence-cassandra"))
+  .dependsOn(persistence % "compile->compile;test->test")
+  .settings(
+    name := "sensors-persistence-cassandra",
+    libraryDependencies ++= Seq(
+      "org.apache.pekko" %% "pekko-actor-typed" % PekkoVersion,
+      "org.apache.pekko" %% "pekko-stream" % PekkoVersion,
+      "org.apache.pekko" %% "pekko-connectors-cassandra" % PekkoConnectorsVersion,
+      "org.testcontainers" % "testcontainers-cassandra" % TestcontainersVersion % Test
+    ),
+    forkedTests
+  )
+
+/** The HTTP routes and the business rules. It knows only the persistence abstraction, except in
+  * `SensorsApp`, which selects the implementation.
+  */
 lazy val service = (project in file("service"))
+  .dependsOn(
+    persistence,
+    persistenceCassandra % "compile->compile;test->test"
+  )
   .settings(
     name := "sensors-service",
     libraryDependencies ++= Seq(
@@ -22,18 +59,12 @@ lazy val service = (project in file("service"))
       "org.apache.pekko" %% "pekko-slf4j" % PekkoVersion,
       "org.apache.pekko" %% "pekko-http" % PekkoHttpVersion,
       "org.apache.pekko" %% "pekko-http-spray-json" % PekkoHttpVersion,
-      "org.apache.pekko" %% "pekko-connectors-cassandra" % PekkoConnectorsVersion,
       "ch.qos.logback" % "logback-classic" % LogbackVersion,
-      "org.scalatest" %% "scalatest" % ScalaTestVersion % Test,
       "org.apache.pekko" %% "pekko-http-testkit" % PekkoHttpVersion % Test,
       "org.apache.pekko" %% "pekko-stream-testkit" % PekkoVersion % Test,
-      "org.apache.pekko" %% "pekko-actor-testkit-typed" % PekkoVersion % Test,
-      "org.testcontainers" % "testcontainers-cassandra" % TestcontainersVersion % Test
+      "org.apache.pekko" %% "pekko-actor-testkit-typed" % PekkoVersion % Test
     ),
-    // The tests apply the same CQL files as the cassandra-init container.
-    Test / unmanagedResourceDirectories += (LocalRootProject / baseDirectory).value / "cassandra",
-    Test / fork := true,
-    Test / parallelExecution := false,
+    forkedTests,
     run / fork := true,
     run / connectInput := true
   )

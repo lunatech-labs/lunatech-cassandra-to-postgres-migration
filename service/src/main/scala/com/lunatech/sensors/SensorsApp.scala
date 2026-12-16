@@ -2,6 +2,7 @@ package com.lunatech.sensors
 
 import com.lunatech.sensors.api.Routes
 import com.lunatech.sensors.service.{SensorService, ServiceSettings}
+import com.lunatech.sensors.storage.cassandra.CassandraRepositories
 import com.typesafe.config.Config
 import org.apache.pekko.Done
 import org.apache.pekko.actor.typed.ActorSystem
@@ -33,12 +34,12 @@ object SensorsApp:
     given ExecutionContext = system.executionContext
     val app = config.getConfig("app")
 
+    val retention = app.getDuration("readings.retention")
+    val clock = Clock.systemUTC()
+
     val session = CassandraSessionRegistry(system).sessionFor(CassandraSessionSettings())
-    val service = SensorService(
-      session,
-      ServiceSettings(readingsRetention = app.getDuration("readings.retention")),
-      Clock.systemUTC()
-    )
+    val repositories = CassandraRepositories(session, retention, clock)
+    val service = SensorService(repositories, ServiceSettings(retention), clock)
     val routes = Routes(service)
 
     Http()

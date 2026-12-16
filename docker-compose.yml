@@ -24,7 +24,7 @@ services:
       cassandra:
         condition: service_healthy
     volumes:
-      - ./cassandra/schema:/schema:ro
+      - ./persistence-cassandra/src/main/resources/schema:/schema:ro
     entrypoint:
       - sh
       - -c
