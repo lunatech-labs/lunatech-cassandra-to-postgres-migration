@@ -29,7 +29,7 @@ class ReadOnlySpec extends AnyWordSpec with Matchers with ScalatestRouteTest:
       ServiceSettings(Duration.ofDays(90)),
       Clock.systemUTC()
     ),
-    readOnly = true
+    StorageSettings(Store.Cassandra, readOnly = true)
   ).route
 
   private def json(value: JsValue) = HttpEntity(ContentTypes.`application/json`, value.compactPrint)
