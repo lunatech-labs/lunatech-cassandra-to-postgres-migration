@@ -1,77 +1,55 @@
-# Sensors service: Cassandra to PostgreSQL migration
+# Cassandra to PostgreSQL migration
 
-## What this is
+## What?
 
-This repository is a reference migration from Cassandra to PostgreSQL.
+This repository is a reference service highlighting a migration from Cassandra to PostgreSQL based on a real production migration at a client company.
+
 The service is a small IoT service that stores devices, measurement campaigns, and sensor readings.
-The migration is based on a real production migration. The code is anonymized.
-The production team stopped the writes, copied the data once, and then moved to Postgres. This repository does the same.
-[The production migration](#the-production-migration) tells what the team did and compares it with each step.
 
-Each step of the migration is a small set of commits with a tag.
-You can read the diff of each step on GitHub, and you can run each tag on your machine.
-The HTTP API is the same at each tag, and one acceptance suite makes sure of this.
+Each step of the migration is a small set of commits with a tag. You can read the diff of each step on GitHub, and you can run each tag on your machine.
 
-## Why migrate
+## Why?
 
-The production team had four reasons to leave Cassandra:
+The team had four reasons to leave Cassandra:
 
-- **The data was relational.** Most of it was metadata about campaigns, orders, and signals, with relations between them.
-  Cassandra stored it as one table for each query.
-- **The Cassandra cluster was shared with other teams.** Problems that came from the shared cluster had affected the team.
-- **The JDK upgrade.** The team wanted to move its services from JDK 17 to JDK 21.
-  It expected Cassandra support for JDK 21 to come late.
-- **The write rate was low.** One PostgreSQL node, scaled vertically, was enough, and it costs less to operate than a cluster.
-  A read replica can add high availability later.
+- **The data was relational.**
+- **The Cassandra cluster was shared with other teams.**
+- **The JDK upgrade (from 17 to 21).**
+- **The write rate was low.**
+- **More control over data storage.**
 
-The team also expected faster builds with in-memory database tests, and a chance to remove tables that no service used.
-The first expectation was wrong: see [What the team learned](#what-the-team-learned).
+## Approach
 
-The cost was coordination with two other teams: the infrastructure team, which gives the databases, and the analytics team, which reads the data.
+The migration was split in four parts:
 
-## The approach at a glance
+1. **Decouple the service from Cassandra**,
+2. **Add Postgres behind the abstraction**,
+3. **Switch**, and
+4. **Remove**.
 
-The story has three parts:
+In the following table, the list of steps are detailed, with a link to the diff view, as well as to the commit introducing the changes, reduced to code change only.
 
-1. **Decouple.** The service writes CQL directly. Step 01 moves this code behind a persistence abstraction: a module with the repository traits, and one module for each store.
-2. **Add Postgres behind the abstraction.** Steps 02 and 03 add a second implementation, `persistence-postgres`. The service does not change.
-3. **Switch and remove.** Steps 04 to 06 copy the data during a short write freeze and select the Postgres implementation. Step 07 removes the Cassandra implementation.
-
-The reads continue during each step.
-The writes stop only during the cutover: the service refuses them with 503, and the clients send them again after the cutover.
-
-```mermaid
-flowchart LR
-    S0["Cassandra only"] --> S1["Seam"]
-    S1 --> S2["Expand: schema"]
-    S2 --> S3["Expand: repositories"]
-    S3 --> S4["Write freeze"]
-    S4 --> S5["Copy and verify"]
-    S5 --> S6["Cutover"]
-    S6 --> S7["Contract"]
-```
-
-Each step has two links.
-**The change** opens only the commits of production code, so that you can see the story without the tests and the build noise.
-**Full diff** opens all the changes of the step.
-
-| Step | Tag | The change | Full diff | What changes | Rollback |
-|---|---|---|---|---|---|
-| 00 | `step-00-initial` | [service](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/957f30162e4e6209ebed8e2edfe58520d8462ae0) | [00](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/690a16e...step-00-initial) | The service on Cassandra: CQL in the business code, one table for each query, fan-out writes, a TTL on each row | Not applicable |
-| 01 | `step-01-storage-seam` | [persistence modules](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/9592760462acc0cd06e7b5099bf1cc15414cd19e) | [00 → 01](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-00-initial...step-01-storage-seam) | The CQL code moves out of the service into `persistence-cassandra`, behind the traits of `persistence` | Yes: a code change only |
-| 02 | `step-02-postgres-schema` | [schema](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/08355a90638cdabf264cdf0101b6f73fe13742a3) · [partitions](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/aaf1bf33d3d340633b024957bfd65a3947eb6305) · [start-up](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/20b6828b648d2c348bcbff9766d140724f9df48a) | [01 → 02](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-01-storage-seam...step-02-postgres-schema) | `persistence-postgres` with the schema. Flyway and the partition maintenance run at start-up. No traffic. | Yes: Postgres is not used |
-| 03 | `step-03-postgres-repositories` | [repositories](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/92159599f8104a0009579d535f5cc06ca761bd8e) | [02 → 03](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-02-postgres-schema...step-03-postgres-repositories) | The Postgres implementation of the traits. The contract suite passes on the two stores. No traffic. | Yes: Postgres is not used |
-| 04 | `step-04-write-freeze` | [read-only mode](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/0196a5ab8cd82e60ebcca452e369f0740b440e64) · [load generator](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/e3a7c0fa33adaa2869a3b302ad402fccfca91e21) | [03 → 04](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-03-postgres-repositories...step-04-write-freeze) | A read-only mode: the service refuses each write with 503. The load generator keeps its batches. | Yes: `read-only=false` |
-| 05 | `step-05-copy` | [cutover module](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/b1df2b5661898b0e42005f5148f405f41a631efd) | [04 → 05](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-04-write-freeze...step-05-copy) | The `cutover` module copies the data to Postgres once, and compares the row counts | Yes: Postgres is not used |
-| 06 | `step-06-cutover` | [store setting](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/821a61a3839e0f2dc3d982af924b5d1217905d19) · [Postgres by default](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/a8a7dfa7455fb857c61aba0586959d9432fc2d52) | [05 → 06](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-05-copy...step-06-cutover) | A setting selects the implementation. Postgres becomes the default. | Before the first write to Postgres: `store=cassandra` |
-| 07 | `step-07-remove-cassandra` | [cutover modes](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/3ebd8f0e3c0a5072ed4f7a7039cd73e300813b8a) · [Cassandra](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/cb681f0d52df4ffeb13f27fd628317252930f5a5) · [foreign key](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/e1848c1c0fe547b1d7023cf110c478dc7578871c) | [06 → 07](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-06-cutover...step-07-remove-cassandra) | `persistence-cassandra` and `cutover` go. A foreign key tightens the schema. | No |
+|Step|Tag                            |The change                                                                                                                                                                                                                                                                                                                                                                                                                    |Full diff                                                                                                                                           |What changes                                                                                                   |Rollback                                             |
+|----|-------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------|-----------------------------------------------------|
+|00  |`step-00-initial`              |[service](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/957f30162e4e6209ebed8e2edfe58520d8462ae0)                                                                                                                                                                                                                                                                                          |[00](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/690a16e...step-00-initial)                                   |The service on Cassandra: CQL in the business code, one table for each query, fan-out writes, a TTL on each row|Not applicable                                       |
+|01  |`step-01-storage-seam`         |[persistence modules](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/9592760462acc0cd06e7b5099bf1cc15414cd19e)                                                                                                                                                                                                                                                                              |[00 → 01](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-00-initial...step-01-storage-seam)                 |The CQL code moves out of the service into `persistence-cassandra`, behind the traits of `persistence`         |Yes: a code change only                              |
+|02  |`step-02-postgres-schema`      |[schema](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/08355a90638cdabf264cdf0101b6f73fe13742a3) · [partitions](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/aaf1bf33d3d340633b024957bfd65a3947eb6305) · [start-up](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/20b6828b648d2c348bcbff9766d140724f9df48a)         |[01 → 02](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-01-storage-seam...step-02-postgres-schema)         |`persistence-postgres` with the schema. Flyway and the partition maintenance run at start-up. No traffic.      |Yes: Postgres is not used                            |
+|03  |`step-03-postgres-repositories`|[repositories](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/92159599f8104a0009579d535f5cc06ca761bd8e)                                                                                                                                                                                                                                                                                     |[02 → 03](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-02-postgres-schema...step-03-postgres-repositories)|The Postgres implementation of the traits. The contract suite passes on the two stores. No traffic.            |Yes: Postgres is not used                            |
+|04  |`step-04-write-freeze`         |[read-only mode](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/0196a5ab8cd82e60ebcca452e369f0740b440e64) · [load generator](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/e3a7c0fa33adaa2869a3b302ad402fccfca91e21)                                                                                                                                     |[03 → 04](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-03-postgres-repositories...step-04-write-freeze)   |A read-only mode: the service refuses each write with 503. The load generator keeps its batches.               |Yes: `read-only=false`                               |
+|05  |`step-05-copy`                 |[cutover module](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/b1df2b5661898b0e42005f5148f405f41a631efd)                                                                                                                                                                                                                                                                                   |[04 → 05](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-04-write-freeze...step-05-copy)                    |The `cutover` module copies the data to Postgres once, and compares the row counts                             |Yes: Postgres is not used                            |
+|06  |`step-06-cutover`              |[store setting](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/821a61a3839e0f2dc3d982af924b5d1217905d19) · [Postgres by default](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/a8a7dfa7455fb857c61aba0586959d9432fc2d52)                                                                                                                                 |[05 → 06](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-05-copy...step-06-cutover)                         |A setting selects the implementation. Postgres becomes the default.                                            |Before the first write to Postgres: `store=cassandra`|
+|07  |`step-07-remove-cassandra`     |[cutover modes](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/3ebd8f0e3c0a5072ed4f7a7039cd73e300813b8a) · [Cassandra](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/cb681f0d52df4ffeb13f27fd628317252930f5a5) · [foreign key](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/commit/e1848c1c0fe547b1d7023cf110c478dc7578871c)|[06 → 07](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-06-cutover...step-07-remove-cassandra)             |`persistence-cassandra` and `cutover` go. A foreign key tightens the schema.                                   |No                                                   |
 
 The full change, from the first state to the last state:
 [`initial...final`](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/initial...final).
 
-## The story in pictures
+## Diagrams
 
-Each picture shows the modules after the step. The green boxes are new or changed in the step.
+Each diagram shows the modules after the step.
+
+Note: the green boxes are new or changed in the step.
+
+### Initial step (step-00):
 
 ```mermaid
 flowchart LR
@@ -79,66 +57,58 @@ flowchart LR
         direction LR
         A0["service<br/>routes, rules, CQL"] --> C0[(Cassandra)]
     end
+```
+
+### Persistence abstraction (step-01)
+
+```mermaid
+flowchart LR
     subgraph s1 ["01: the persistence abstraction"]
         direction LR
-        A1["service<br/>routes, rules"] --> P1["persistence<br/>traits"]
-        PC1["persistence-cassandra<br/>CQL, fan-out, TTL"] -. implements .-> P1
+        A0["service<br/>routes, rules"] --> P1["persistence<br/>traits"]
+	P1 --> PC1["persistence-cassandra<br/>"]
         PC1 --> C1[(Cassandra)]
     end
-    s0 ~~~ s1
     classDef new fill:#d4f4dd,stroke:#2b8a3e
     class P1,PC1,A1 new
 ```
+
+### Postgresql abstraction (step-02 & step-03)
 
 ```mermaid
 flowchart LR
     subgraph s2 ["02 and 03: a second implementation"]
         direction LR
-        A2["service"] --> P2["persistence<br/>traits"]
-        PC2["persistence-cassandra"] -. implements .-> P2
-        PP2["persistence-postgres<br/>schema, repositories"] -. implements .-> P2
-        PC2 --> C2[(Cassandra)]
-        PP2 --> G2[(Postgres)]
+        A0["service<br/>routes, rules"] --> P1["persistence<br/>traits"]
+        P1 --> PC1["persistence-cassandra<br/>"]
+        P1 --> PP1["persistence-postgres<br/>schema, repositories"]
+        PC1 --> C1[(Cassandra)]
+        PP1 --> S1[(Postgres)]
     end
     classDef new fill:#d4f4dd,stroke:#2b8a3e
-    class PP2,G2 new
+    class PP1,S1 new
 ```
 
-```mermaid
-flowchart LR
-    subgraph s4 ["04 to 06: the cutover"]
-        direction LR
-        A4["service<br/>read-only, store setting"] --> P4["persistence<br/>traits"]
-        PC4["persistence-cassandra"] -. implements .-> P4
-        PP4["persistence-postgres"] -. implements .-> P4
-        X4["cutover<br/>copy, verify"] --> PC4
-        X4 --> PP4
-        PC4 --> C4[(Cassandra)]
-        PP4 --> G4[(Postgres)]
-    end
-    classDef new fill:#d4f4dd,stroke:#2b8a3e
-    class A4,X4 new
-```
+### Switching to Postgres and removing Cassandra (step-04, step-05, step-06, and step-07)
 
 ```mermaid
 flowchart LR
     subgraph s7 ["07: Postgres only"]
         direction LR
-        A7["service<br/>routes, rules"] --> P7["persistence<br/>traits"]
-        PP7["persistence-postgres<br/>schema, repositories, FK"] -. implements .-> P7
-        PP7 --> G7[(Postgres)]
+        A0["service<br/>routes, rules"] --> P1["persistence<br/>traits"]
+        P1 --> PP1["persistence-postgres<br/>schema, repositories"]
+        PP1 --> S7[(Postgres)]
     end
-    classDef new fill:#d4f4dd,stroke:#2b8a3e
-    class PP7 new
 ```
 
-In each picture, only `SensorsApp`, the start-up code of the service, knows the implementations.
-The routes and the business rules know only the traits of `persistence`.
+## Usage
 
-## Run it
+You need:
+- JDK 21,
+- sbt, and
+- Docker.
 
-You need JDK 21, sbt, and Docker.
-These commands are for the final state, which uses only Postgres.
+Note: the following commands only cover the final state. For the commands covering the intermediate steps (i.e., with Cassandra), please refer to their respective README's.
 
 1. Start Postgres:
 
@@ -147,7 +117,8 @@ These commands are for the final state, which uses only Postgres.
    ```
 
 2. Start the service on port 8080.
-   At start-up, the service applies the Flyway migrations in `persistence-postgres/src/main/resources/db/migration`.
+
+   Note: the service applies the Flyway migrations during start-up.
 
    ```sh
    sbt service/run
@@ -158,12 +129,6 @@ These commands are for the final state, which uses only Postgres.
    ```sh
    sbt "load-generator/run --devices 50 --campaigns 5 --rate 50"
    ```
-
-   The load generator creates the devices and the campaigns, then sends readings.
-   `--rate` is the number of readings per second, in requests of 10 readings.
-   If the service gives 5xx or does not answer, the generator keeps the batch and sends it again later.
-   It continues to make new readings at the same rate, and keeps them until the service accepts them.
-   Every 10 seconds, it logs the number of readings that it sent and the number of batches that wait.
 
 4. Run the format check and the tests. The tests start Postgres with Testcontainers.
 
@@ -178,24 +143,34 @@ export DOCKER_HOST="unix://$HOME/.colima/default/docker.sock"
 export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 ```
 
-### The HTTP API
+### Load generator
 
-| Method and path | Result |
-|---|---|
-| `PUT /devices/{deviceId}` | Creates or replaces a device |
-| `PUT /campaigns/{campaignId}` | Creates a campaign. A retry with the same body gives 200. A different body gives 409. |
-| `POST /devices/{deviceId}/readings` | Adds a batch of 1 to 500 readings |
-| `GET /devices/{deviceId}/readings?from&to` | Gives the readings of the device |
-| `GET /campaigns/{campaignId}/readings?from&to` | Gives the readings of the campaign |
-| `GET /health` | Gives `{"status":"ok"}` |
+The load generator creates the devices and the campaigns, then sends readings.
+`--rate` is the number of readings per second, in requests of 10 readings.
+
+If the service gives 5xx or does not answer, the generator keeps the batch and sends it again later.
+
+It continues to make new readings at the same rate, and keeps them until the service accepts them.
+Every 10 seconds, it logs the number of readings that it sent and the number of batches that wait.
+
+### HTTP API
+
+|Method and path                               |Result                                                                               |
+|----------------------------------------------|-------------------------------------------------------------------------------------|
+|`PUT /devices/{deviceId}`                     |Creates or replaces a device                                                         |
+|`PUT /campaigns/{campaignId}`                 |Creates a campaign. A retry with the same body gives 200. A different body gives 409.|
+|`POST /devices/{deviceId}/readings`           |Adds a batch of 1 to 500 readings                                                    |
+|`GET /devices/{deviceId}/readings?from&to`    |Gives the readings of the device                                                     |
+|`GET /campaigns/{campaignId}/readings?from&to`|Gives the readings of the campaign                                                   |
+|`GET /health`                                 |Gives `{"status":"ok"}`                                                              |
 
 The service keeps readings for 90 days by default.
 To change this value, set `READINGS_RETENTION`, for example `READINGS_RETENTION="15 minutes"`.
 
-## Walk through the cutover on your machine
+## Demo
 
 The tag `step-06-cutover` is the last state that has the two stores.
-Use it to run the full cutover.
+
 The load generator runs during all the procedure. Its counters show that no data is lost.
 
 1. Get the tag and start the databases:
@@ -260,16 +235,16 @@ The load generator runs during all the procedure. Its counters show that no data
 
 ## Data model mapping
 
-| Cassandra | PostgreSQL | Why |
-|---|---|---|
-| `frozen<geo_location>` UDT | 2 nullable columns with a CHECK | The shape is fixed, so typed columns can be queried |
-| `tags set<text>` | `text[]` | A small set that the service always reads as a whole |
-| `campaigns.device_ids` and `campaigns_by_device` | `campaign_devices` join table | A relation, not a copy. The query table goes. |
-| `readings_by_device` and `readings_by_campaign` | One `readings` table, and a join through `campaign_devices` | One copy of the data. The queries use the primary key index. |
-| TTL on each row | Daily partitions, old ones dropped, and a filter on each read | A bulk delete without tombstones |
-| Logged batch | Transaction | Atomic by default |
-| Upsert on each write | `INSERT … ON CONFLICT … DO UPDATE` | The same last-write-wins behaviour |
-| `timestamp` (milliseconds) | `timestamptz` (microseconds) | The API truncates to milliseconds |
+|Cassandra                                       |PostgreSQL                                                   |Why                                                         |
+|------------------------------------------------|-------------------------------------------------------------|------------------------------------------------------------|
+|`frozen<geo_location>` UDT                      |2 nullable columns with a CHECK                              |The shape is fixed, so typed columns can be queried         |
+|`tags set<text>`                                |`text[]`                                                     |A small set that the service always reads as a whole        |
+|`campaigns.device_ids` and `campaigns_by_device`|`campaign_devices` join table                                |A relation, not a copy. The query table goes.               |
+|`readings_by_device` and `readings_by_campaign` |One `readings` table, and a join through `campaign_devices`  |One copy of the data. The queries use the primary key index.|
+|TTL on each row                                 |Daily partitions, old ones dropped, and a filter on each read|A bulk delete without tombstones                            |
+|Logged batch                                    |Transaction                                                  |Atomic by default                                           |
+|Upsert on each write                            |`INSERT … ON CONFLICT … DO UPDATE`                           |The same last-write-wins behaviour                          |
+|`timestamp` (milliseconds)                      |`timestamptz` (microseconds)                                 |The API truncates to milliseconds                           |
 
 The service has no `map` column. A `map<text, text>` with open-ended keys would become a `jsonb` column.
 
