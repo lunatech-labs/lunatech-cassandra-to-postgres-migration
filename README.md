@@ -167,72 +167,6 @@ Every 10 seconds, it logs the number of readings that it sent and the number of 
 The service keeps readings for 90 days by default.
 To change this value, set `READINGS_RETENTION`, for example `READINGS_RETENTION="15 minutes"`.
 
-## Demo
-
-The tag `step-06-cutover` is the last state that has the two stores.
-
-The load generator runs during all the procedure. Its counters show that no data is lost.
-
-1. Get the tag and start the databases:
-
-   ```sh
-   git checkout step-06-cutover
-   docker compose up -d
-   ```
-
-2. In terminal 1, start the service on Cassandra:
-
-   ```sh
-   STORAGE_STORE=cassandra sbt service/run
-   ```
-
-3. In terminal 2, start the load generator. Let it run until the end.
-
-   ```sh
-   sbt "load-generator/run --devices 50 --campaigns 5 --rate 50"
-   ```
-
-4. In terminal 1, stop the service (Ctrl+C). Start it again in read-only mode:
-
-   ```sh
-   STORAGE_STORE=cassandra STORAGE_READ_ONLY=true sbt service/run
-   ```
-
-   The write freeze starts. `GET /health` shows `"readOnly":true`.
-   The reads continue, and each write gives 503.
-   In terminal 2, the number of pending batches grows: the generator keeps the new readings.
-
-5. In terminal 3, copy the data to Postgres:
-
-   ```sh
-   sbt "cutover/runMain com.lunatech.sensors.cutover.CopyMain"
-   ```
-
-   The job logs the number of rows that it read, inserted, and skipped for each table.
-   If it fails, run it again: it inserts only the rows that are missing.
-
-6. In terminal 3, compare the two stores:
-
-   ```sh
-   sbt "cutover/runMain com.lunatech.sensors.cutover.VerifyMain"
-   ```
-
-   The job logs the row counts of each table in the two stores.
-   It exits with code 1 if a count is different. In this case, do not continue: find the cause first.
-
-7. In terminal 1, stop the service. Start it again on Postgres:
-
-   ```sh
-   STORAGE_STORE=postgres sbt service/run
-   ```
-
-   The write freeze ends. The service logs a warning: after the first write to Postgres, a rollback to Cassandra loses data.
-   In terminal 2, the pending batches go to the service, and their number goes back to 0.
-
-8. In terminal 2, read the last counters of the load generator. `failed requests` must be 0.
-   The readings of a device have no gap during the freeze:
-   the generator made them during the freeze and sent them after the cutover.
-
 ## Data model mapping
 
 |Cassandra                                       |PostgreSQL                                                   |Why                                                         |
@@ -339,27 +273,9 @@ In step 07, Cassandra is gone, and each device is in Postgres.
 Then `VALIDATE CONSTRAINT` checks the existing rows without a block on the writes.
 PostgreSQL 18 and later support `NOT VALID` foreign keys on partitioned tables.
 
-## Verification queries
-
-`VerifyMain` does the comparison for you.
-To look at the data yourself during the freeze, use `docker compose exec cassandra cqlsh -e "<query>"` for Cassandra, and `docker compose exec postgres psql -U sensors -c "<query>"` for Postgres.
-`DEVICE` is the first device of the load generator: `20edbf80-2015-3cff-850c-24465473e182`.
-
-| Check | Cassandra | Postgres |
-|---|---|---|
-| Devices | `SELECT count(*) FROM sensors.devices` | `SELECT count(*) FROM devices` |
-| Campaigns | `SELECT count(*) FROM sensors.campaigns` | `SELECT count(*) FROM campaigns` |
-| Readings of one device | `SELECT count(*) FROM sensors.readings_by_device WHERE device_id = $DEVICE` | `SELECT count(*) FROM readings WHERE device_id = '$DEVICE' AND recorded_at >= now() - interval '<retention>'` |
-| Sample rows | `SELECT recorded_at, metric, value, unit FROM sensors.readings_by_device WHERE device_id = $DEVICE LIMIT 5` | `SELECT recorded_at, metric, value, unit FROM readings WHERE device_id = '$DEVICE' ORDER BY recorded_at DESC, metric LIMIT 5` |
-
-`count(*)` without a partition key reads the full Cassandra table.
-This is acceptable on your machine.
-In production, use a bulk tool such as DSBulk to count the rows of a large table.
-
 ## The production migration
 
 This repository is an example. The production system was different, but its cutover followed the same steps.
-This section tells what the team did, and compares it with each step of this repository.
 
 ### The production system
 
