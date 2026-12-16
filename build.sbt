@@ -16,7 +16,7 @@ val TestcontainersVersion = "2.0.5"
 val forkedTests = Seq(Test / fork := true, Test / parallelExecution := false)
 
 lazy val root = (project in file("."))
-  .aggregate(persistence, persistenceCassandra, persistencePostgres, service, loadGenerator)
+  .aggregate(persistence, persistenceCassandra, persistencePostgres, cutover, service, loadGenerator)
   .settings(publish / skip := true)
 
 /** The persistence abstraction: the domain types and the repository traits. */
@@ -59,6 +59,22 @@ lazy val persistencePostgres = Project("persistence-postgres", file("persistence
       "org.testcontainers" % "testcontainers-postgresql" % TestcontainersVersion % Test
     ),
     forkedTests
+  )
+
+/** The one-off jobs of the cutover: they copy the data and compare the stores. */
+lazy val cutover = (project in file("cutover"))
+  .dependsOn(
+    persistenceCassandra % "compile->compile;test->test",
+    persistencePostgres % "compile->compile;test->test"
+  )
+  .settings(
+    name := "sensors-cutover",
+    libraryDependencies ++= Seq(
+      "org.apache.pekko" %% "pekko-slf4j" % PekkoVersion,
+      "ch.qos.logback" % "logback-classic" % LogbackVersion
+    ),
+    forkedTests,
+    run / fork := true
   )
 
 /** The HTTP routes and the business rules. It knows only the persistence abstraction, except in
