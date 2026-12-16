@@ -12,7 +12,7 @@ import java.util.UUID
 final case class ErrorResponse(error: String, message: String)
 final case class ReadingsBatch(readings: Seq[ReadingInput])
 final case class ReadingsPage(readings: Seq[Reading])
-final case class Health(status: String, store: String, readOnly: Boolean)
+final case class Health(status: String)
 
 object JsonFormats extends SprayJsonSupport with DefaultJsonProtocol:
 
@@ -55,4 +55,4 @@ object JsonFormats extends SprayJsonSupport with DefaultJsonProtocol:
   given readingsBatchFormat: RootJsonFormat[ReadingsBatch] = jsonFormat1(ReadingsBatch.apply)
   given readingsPageFormat: RootJsonFormat[ReadingsPage] = jsonFormat1(ReadingsPage.apply)
   given errorResponseFormat: RootJsonFormat[ErrorResponse] = jsonFormat2(ErrorResponse.apply)
-  given healthFormat: RootJsonFormat[Health] = jsonFormat3(Health.apply)
+  given healthFormat: RootJsonFormat[Health] = jsonFormat1(Health.apply)
