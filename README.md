@@ -31,7 +31,7 @@ To change this value, set `READINGS_RETENTION`, for example `READINGS_RETENTION=
 
 You need JDK 21, sbt, and Docker.
 
-1. Start Cassandra. The `cassandra-init` container applies the schema in `cassandra/schema`.
+1. Start Cassandra. The `cassandra-init` container applies the schema in `persistence-cassandra/src/main/resources/schema`.
 
    ```sh
    docker compose up -d
