@@ -31,7 +31,7 @@ To change this value, set `READINGS_RETENTION`, for example `READINGS_RETENTION=
 
 You need JDK 21, sbt, and Docker.
 
-1. Start Cassandra. The `cassandra-init` container applies the schema in `persistence-cassandra/src/main/resources/schema`.
+1. Start Cassandra and Postgres. The `cassandra-init` container applies the schema in `persistence-cassandra/src/main/resources/schema`.
 
    ```sh
    docker compose up -d
@@ -42,6 +42,10 @@ You need JDK 21, sbt, and Docker.
    ```sh
    sbt service/run
    ```
+
+   At start-up, the service applies the Postgres migrations in
+   `persistence-postgres/src/main/resources/db/migration` with Flyway.
+   In production, a separate deploy step migrates the schema before the service starts.
 
 3. In a different terminal, start the load generator:
 
@@ -61,7 +65,7 @@ Every 10 seconds, it logs the number of readings that it sent.
 sbt "scalafmtCheckAll; test"
 ```
 
-The tests start Cassandra with Testcontainers, so Docker must run.
+The tests start Cassandra and Postgres with Testcontainers, so Docker must run.
 If you use Colima, set these variables before you start sbt:
 
 ```sh
