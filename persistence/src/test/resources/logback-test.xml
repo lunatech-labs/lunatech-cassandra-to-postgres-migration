@@ -5,15 +5,12 @@
     </encoder>
   </appender>
 
-  <logger name="com.datastax.oss.driver" level="ERROR"/>
   <logger name="org.testcontainers" level="WARN"/>
   <logger name="tc" level="WARN"/>
   <logger name="com.github.dockerjava" level="WARN"/>
   <!-- The tests cause storage failures on purpose. -->
   <logger name="com.lunatech.sensors.api.Routes" level="OFF"/>
-  <logger name="com.lunatech.sensors.SensorsApp$" level="OFF"/>
   <logger name="com.zaxxer.hikari" level="OFF"/>
-  <logger name="org.apache.pekko.stream.connectors.cassandra.scaladsl.CassandraSession" level="OFF"/>
 
   <root level="WARN">
     <appender-ref ref="STDOUT"/>
