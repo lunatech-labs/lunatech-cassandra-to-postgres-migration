@@ -150,13 +150,13 @@ export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock
 
 ### Load generator
 
-The load generator creates the devices and the campaigns, then sends readings.
-`--rate` is the number of readings per second, in requests of 10 readings.
+The load generator creates the devices and the campaigns, then sends readings at the defined rate.
 
 If the service gives 5xx or does not answer, the generator keeps the batch and sends it again later.
 
-It continues to make new readings at the same rate, and keeps them until the service accepts them.
-Every 10 seconds, it logs the number of readings that it sent and the number of batches that wait.
+The load generator continues to sends new readings, keeping them until the service responds positively.
+
+Every 10 seconds, the load generator logs the number of readings that it sent and the number of batches that wait.
 
 ### HTTP API
 
