@@ -176,6 +176,108 @@ Every 10 seconds, the load generator logs the number of readings that it sent an
 
 ## Data model mapping
 
+### Cassandra: one table for each query
+
+```mermaid
+erDiagram
+    direction TB
+    devices {
+        uuid device_id PK
+        text name
+        geo_location location "frozen UDT: latitude, longitude"
+        set tags "set of text"
+    }
+    campaigns {
+        uuid campaign_id PK
+        text name
+        timestamp starts_at
+        timestamp ends_at
+        set device_ids "set of uuid: a copy of the relation"
+    }
+    campaigns_by_device {
+        uuid device_id PK "partition key"
+        timestamp starts_at PK "clustering"
+        uuid campaign_id PK "clustering"
+        timestamp ends_at
+    }
+    readings_by_campaign {
+        uuid campaign_id PK "partition key"
+        timestamp recorded_at PK "clustering, DESC"
+        uuid device_id PK "clustering"
+        text metric PK "clustering"
+        double value "TTL on each row"
+    }
+    readings_by_device {
+        uuid device_id PK "partition key"
+        timestamp recorded_at PK "clustering, DESC"
+        text metric PK "clustering"
+        double value "TTL on each row"
+    }
+    campaigns ||..o{ campaigns_by_device : "copied by the service"
+    campaigns ||..o{ readings_by_campaign : "fan-out copy"
+    devices ||..o{ campaigns_by_device : "copied by the service"
+    devices ||..o{ readings_by_device : "written by the service"
+
+    classDef blue fill:#DCEBFA,stroke:#A9CCEE
+    class campaigns blue
+
+    classDef green fill:#DDF3E4,stroke:#A8DBB9
+    class devices green
+
+    classDef peach fill:#FDE8D7,stroke:#F7C39B
+    class readings_by_device peach
+
+    classDef lavender fill:#E9E1F8,stroke:#C6B3EC
+    class campaigns_by_device, readings_by_campaign lavender
+```
+
+### Postgres: one table for each entity
+
+```mermaid
+erDiagram
+    direction TB
+    devices {
+        uuid device_id PK
+        text name
+        double_precision latitude "nullable, CHECK: both or none"
+        double_precision longitude "nullable"
+        text[] tags
+    }
+    campaigns {
+        uuid campaign_id PK
+        text name
+        timestamptz starts_at
+        timestamptz ends_at "CHECK: after starts_at"
+    }
+    campaign_devices {
+        uuid campaign_id PK, FK
+        uuid device_id PK, FK "indexed"
+    }
+    readings {
+        uuid device_id PK, FK "FK added in step 07"
+        timestamptz recorded_at PK "daily partitions"
+        text metric PK
+        double_precision value
+    }
+    devices ||--o{ campaign_devices : "is member of"
+    devices ||--o{ readings : "records"
+    campaigns ||--o{ campaign_devices : "has"
+
+    classDef blue fill:#DCEBFA,stroke:#A9CCEE
+    class campaigns blue
+
+    classDef green fill:#DDF3E4,stroke:#A8DBB9
+    class devices green
+
+    classDef peach fill:#FDE8D7,stroke:#F7C39B
+    class readings peach
+
+    classDef lavender fill:#E9E1F8,stroke:#C6B3EC
+    class campaign_devices lavender
+```
+
+### Mapping
+
 |Cassandra                                       |PostgreSQL                                                   |
 |------------------------------------------------|-------------------------------------------------------------|
 |`frozen<geo_location>` UDT                      |2 nullable columns with a CHECK                              |
