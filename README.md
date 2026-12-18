@@ -10,28 +10,31 @@ Each step of the migration is a small set of commits with a tag. You can read th
 
 This repository holds the code that will be used as examples for a future blog post about the migration.
 
-## Why?
+## Why Migrate?
 
 We had a few reasons to leave Cassandra for Postgres:
 
-- **The data was relational.**
-- **The Cassandra cluster was shared with other teams.**
-- **The JDK upgrade (from 17 to 21).**
-- **The write rate was low.**
-- **More control over data storage.**
+- **The data was relational.**: we were fighting against Cassandra non-relational approach.
+- **The JDK upgrade (from 17 to 21).**: we were unsure if Cassandra would get JDK 21 support fast enough for us to upgrade our services.
+- **The write rate was low.**: meaning we were not using Cassandra killer-feature.
 
 Note: the JDK upgrade point was relevant when we started drafting the migration plan (circa 2024).
+
+We also had an issue with sharing Cassandra with other teams, as some were creating tables and accessing data without going through our API.
+Not strictly a Cassandra problem but a reason nonetheless to start anew with Postgres.
+
+The main thing we wanted out of this migration was to get more control on how the data is stored.
 
 ## Approach
 
 The migration was split in four parts:
 
-1. **Decouple the service from Cassandra**,
-2. **Add Postgres behind the abstraction**,
-3. **Switch**, and
-4. **Remove**.
+1. Decouple the Service from Cassandra by introducing an abstraction,
+2. Add Postgres behind the same abstraction,
+3. Switch from one implementation to the other, and
+4. Remove Cassandra to avoid maintenance efforts
 
-In the following table, the list of steps are detailed, with a link to the diff view, as well as to the commit introducing the changes, reduced to code change only.
+Note: on point 3, we introduced a configuration flag to easily switch between the two implementation when deploying.
 
 In the following table, the list of steps are detailed with a link to the diff view.
 
