@@ -33,16 +33,18 @@ The migration was split in four parts:
 
 In the following table, the list of steps are detailed, with a link to the diff view, as well as to the commit introducing the changes, reduced to code change only.
 
-|Step|Tag                          |Full diff                                                                                                                                           |
-|----|-----------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
-|00  |`step-00-initial`            |[00](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/690a16e...step-00-initial)                                   |
-|01  |`step-01-storage-seam`       |[00 → 01](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-00-initial...step-01-storage-seam)                 |
-|02  |`step-02-postgres-schema`    |[01 → 02](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-01-storage-seam...step-02-postgres-schema)         |
-|03  |`step-03-postgres-reposities`|[02 → 03](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-02-postgres-schema...step-03-postgres-repositories)|
-|04  |`step-04-write-freeze`       |[03 → 04](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-03-postgres-repositories...step-04-write-freeze)   |
-|05  |`step-05-copy`               |[04 → 05](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-04-write-freeze...step-05-copy)                    |
-|06  |`step-06-cutover`            |[05 → 06](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-05-copy...step-06-cutover)                         |
-|07  |`step-07-remove-cassandra`   |Ø                                                                                                                                                   |
+In the following table, the list of steps are detailed with a link to the diff view.
+
+|Step|Tag                            |Full diff                                                                                                                                           |
+|----|-------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
+|00  |`step-00-initial`              |[00](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/690a16e...step-00-initial)                                   |
+|01  |`step-01-storage-seam`         |[00 → 01](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-00-initial...step-01-storage-seam)                 |
+|02  |`step-02-postgres-schema`      |[01 → 02](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-01-storage-seam...step-02-postgres-schema)         |
+|03  |`step-03-postgres-repositories`|[02 → 03](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-02-postgres-schema...step-03-postgres-repositories)|
+|04  |`step-04-write-freeze`         |[03 → 04](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-03-postgres-repositories...step-04-write-freeze)   |
+|05  |`step-05-copy`                 |[04 → 05](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-04-write-freeze...step-05-copy)                    |
+|06  |`step-06-cutover`              |[05 → 06](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/step-05-copy...step-06-cutover)                         |
+|07  |`step-07-remove-cassandra`     |Ø                                                                                                                                                   |
 
 The full change, from the first state to the last state:
 [`initial...final`](https://github.com/lunatech-labs/lunatech-cassandra-to-postgres-migration/compare/initial...final).
