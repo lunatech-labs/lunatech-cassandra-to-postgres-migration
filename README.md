@@ -69,12 +69,12 @@ flowchart LR
 flowchart LR
     subgraph s1 ["01: the persistence abstraction"]
         direction LR
-        A0["service<br/>routes, rules"] --> P1["persistence<br/>traits"]
-	P1 --> PC1["persistence-cassandra<br/>"]
+        A0["service<br/>routes, rules"] --> P1(["persistence<br/>(traits)"])
+	P1 --> PC1["persistence-cassandra<br/>(implementation)"]
         PC1 --> C1[(Cassandra)]
     end
     classDef new fill:#d4f4dd,stroke:#2b8a3e
-    class P1,PC1,A1 new
+    class P1,PC1 new
 ```
 
 ### Postgresql abstraction (step-02 & step-03)
@@ -83,9 +83,9 @@ flowchart LR
 flowchart LR
     subgraph s2 ["02 and 03: a second implementation"]
         direction LR
-        A0["service<br/>routes, rules"] --> P1["persistence<br/>traits"]
-        P1 --> PC1["persistence-cassandra<br/>"]
-        P1 --> PP1["persistence-postgres<br/>schema, repositories"]
+        A0["service<br/>routes, rules"] --> P1(["persistence<br/>(traits)"])
+        P1 --> PC1["persistence-cassandra<br/>(implementation)"]
+        P1 --> PP1["persistence-postgres<br/>(implementation)"]
         PC1 --> C1[(Cassandra)]
         PP1 --> S1[(Postgres)]
     end
@@ -99,8 +99,8 @@ flowchart LR
 flowchart LR
     subgraph s7 ["07: Postgres only"]
         direction LR
-        A0["service<br/>routes, rules"] --> P1["persistence<br/>traits"]
-        P1 --> PP1["persistence-postgres<br/>schema, repositories"]
+        A0["service<br/>routes, rules"] --> P1(["persistence<br/>(traits)"])
+        P1 --> PP1["persistence-postgres<br/>(implementation)"]
         PP1 --> S7[(Postgres)]
     end
 ```
